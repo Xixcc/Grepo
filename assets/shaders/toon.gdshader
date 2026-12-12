@@ -1,11 +1,17 @@
 shader_type spatial;
-// Stylised "toon" look for props: soft two-step lighting, a warm rim light and a greyscale
-// detail texture (bark, planks, tiles...) projected in world space so any primitive mesh works.
+// Props (houses, fences, machines...). Physically lit, with a greyscale detail texture
+// (bark, planks, tiles...) projected in world space so any primitive mesh works, and the same
+// texture used as a bump map so wood grain, tiles and stones catch the light.
 uniform vec4 albedo : source_color = vec4(1.0);
-uniform sampler2D detail : hint_default_white, filter_linear_mipmap, repeat_enable;
+uniform sampler2D detail : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float detail_scale = 1.0;
 uniform float detail_strength = 0.0;
-uniform float rim_strength = 0.25;
+uniform float bump = 1.0;
+uniform float roughness = 0.85;
+uniform float metallic = 0.0;
+uniform sampler2D normal_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool use_normal = false;
+uniform float normal_strength = 1.0;
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -24,13 +30,29 @@ void fragment() {
 	float dz = texture(detail, wpos.xy * detail_scale).r;
 	float d = dx * n.x + dy * n.y + dz * n.z;
 	ALBEDO = albedo.rgb * mix(1.0, d * 1.15, detail_strength);
-	ROUGHNESS = 0.9;
-}
-
-void light() {
-	float ndl = dot(NORMAL, LIGHT);
-	float band = smoothstep(-0.05, 0.1, ndl) * 0.7 + smoothstep(0.45, 0.6, ndl) * 0.3;
-	DIFFUSE_LIGHT += band * ATTENUATION * LIGHT_COLOR / PI;
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	DIFFUSE_LIGHT += rim * rim_strength * smoothstep(0.0, 0.3, ndl + 0.3) * LIGHT_COLOR / PI;
+	ROUGHNESS = mix(roughness, 1.0, (1.0 - d) * 0.3 * detail_strength);
+	METALLIC = metallic;
+	if (use_normal) {
+		// triplanar normal mapping (whiteout blend) in world space
+		vec3 wn = normalize(wnorm);
+		vec3 tx = texture(normal_tex, wpos.zy * detail_scale).rgb * 2.0 - 1.0;
+		vec3 ty = texture(normal_tex, wpos.xz * detail_scale).rgb * 2.0 - 1.0;
+		vec3 tz = texture(normal_tex, wpos.xy * detail_scale).rgb * 2.0 - 1.0;
+		tx = vec3(tx.xy + wn.zy, abs(tx.z) * wn.x);
+		ty = vec3(ty.xy + wn.xz, abs(ty.z) * wn.y);
+		tz = vec3(tz.xy + wn.xy, abs(tz.z) * wn.z);
+		vec3 world_n = normalize(tx.zyx * n.x + ty.xzy * n.y + tz.xyz * n.z);
+		world_n = normalize(mix(wn, world_n, normal_strength));
+		NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
+	} else {
+		// screen-space bump mapping from the detail texture (surface gradient method)
+		float h = d * detail_strength * bump * 0.04;
+		vec3 dpdx = dFdx(VERTEX);
+		vec3 dpdy = dFdy(VERTEX);
+		vec3 r1 = cross(dpdy, NORMAL);
+		vec3 r2 = cross(NORMAL, dpdx);
+		float det = dot(dpdx, r1);
+		vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+		NORMAL = normalize(abs(det) * NORMAL - grad);
+	}
 }

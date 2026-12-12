@@ -155,3 +155,57 @@ QUEST_FIELD_1	İlk tarlanı satın al	Buy your first field
 QUEST_FEEDER_1	Otomatik besleyici al	Buy an auto feeder
 QUEST_MONEY_1000	Toplam 1.000 para kazan	Earn 1,000 coins in total
 QUEST_SAWMILL_1	Bir hızar kur	Build a sawmill
+SET_GRAPHICS	Grafik kalitesi	Graphics quality
+GFX_LOW	Düşük	Low
+GFX_MEDIUM	Orta	Medium
+GFX_HIGH	Yüksek	High
+GATE_LABEL_2	→ Şehir bahçesi	→ City garden
+PARK_SIGN	MAHALLE PARKI	NEIGHBOURHOOD PARK
+LODGE_SIGN	KULÜBE	LODGE
+BED_SIGN	Fidan yatağı	Sapling bed
+PARK_WELCOME	Mahalle parkına hoş geldin! Kestiğin ağaçlardan tohum düşer; fidan yataklarına dik.	Welcome to the park! Felled trees drop seeds; plant them in the sapling beds.
+CHAPTER2_NAME	Bölüm 2: Mahalle parkı	Chapter 2: Neighbourhood park
+HINT_PLANT	[E] Fidan dik (%d tohum)	[E] Plant a sapling (%d seeds)
+HINT_PLANT_NO_SEED	Tohum yok: ağaç kesince düşer	No seeds: they drop from felled trees
+HINT_GROWING	Fidan büyüyor: %d sn	Sapling growing: %d s
+HINT_GROWN	Korunan ağaç: oksijen üretir	Protected tree: makes oxygen
+PRODUCT_SEED	Tohum	Seeds
+HUD_SEEDS_FOUND	+%d tohum buldun!	+%d seeds found!
+HUD_GOAL_2	Hedef: %d fidan dik, %s odun kes ve oksijeni %d üstünde tut	Goal: plant %d saplings, chop %s wood and keep oxygen above %d
+HUD_PARK_PROGRESS	Fidan: %d / %d · Odun: %s / %s	Saplings: %d / %d · Wood: %s / %s
+CHAPTER_DONE_TITLE_1	Bölüm 1 tamamlandı!	Chapter 1 complete!
+CHAPTER_DONE_BODY_1	Süre: %s · Kesilen ağaç: %d · En düşük oksijen: %d. Paran, aletlerin, robotların ve makinelerin seninle geliyor.	Time: %s · Trees cut: %d · Lowest oxygen: %d. Your money, tools, robots and machines come with you.
+CHAPTER_DONE_TITLE_2	Bölüm 2 tamamlandı!	Chapter 2 complete!
+CHAPTER_DONE_BODY_2	Süre: %s · Kesilen ağaç: %d · En düşük oksijen: %d. Park yeniden yeşerdi. Şehir bahçesi yakında açılıyor.	Time: %s · Trees cut: %d · Lowest oxygen: %d. The park is green again. The city garden opens soon.
+CHAPTER_NEXT_2	Devam: Mahalle parkı →	Continue: Neighbourhood park →
+ACH_CHAPTER2	Park yeniden yeşil	The park is green again
+SHOP_LOCKED_CHAPTER	Sonraki bölümde	Next chapter
+SHOP_BRANCH_NATURE	Doğa	Nature
+ITEM_CHAINSAW	Motorlu testere	Chainsaw
+ITEM_CHAINSAW_DESC	Ağaçları çok daha hızlı keser ve bol odun verir.	Cuts trees much faster and gives lots of wood.
+ITEM_SEED_LUCK	Tohum kesesi	Seed pouch
+ITEM_SEED_LUCK_DESC	Kesilen ağaçlardan daha sık tohum düşer.	Felled trees drop seeds more often.
+ITEM_ROBOT_UPGRADE	Oduncu robot yükseltmesi	Lumberjack robot upgrade
+ITEM_ROBOT_UPGRADE_DESC	Bütün robotlarına daha keskin testere takar, daha hızlı keserler.	Gives all your robots sharper saws: they chop faster.
+ITEM_MOSS_TANK	Yosun tankı	Moss tank
+ITEM_MOSS_TANK_DESC	Cam tankta büyüyen yosun bol oksijen üretir.	Moss growing in a glass tank makes lots of oxygen.
+ITEM_SPRINKLER	Fıskiye	Sprinkler
+ITEM_SPRINKLER_DESC	Fidan yataklarını sular, fidanlar daha hızlı büyür.	Waters the sapling beds so saplings grow faster.
+STAT_ROBOT_UP	Seviye başına +%%%d vuruş hızı · şu an robot başına saniyede %s vuruş	+%d%% chop speed per level · now %s hits/s per robot
+STAT_MOSS	Oksijen %s/sn	Oxygen %s/s
+STAT_SPRINKLER	Seviye başına +%%%d büyüme hızı · fidan şu an %d sn'de büyür	+%d%% growth per level · a sapling now grows in %d s
+STAT_SEED_LUCK	Seviye başına +%%%d tohum şansı · şu an %%%d	+%d%% seed chance per level · now %d%%
+QUEST_PARK_TREE	Parkta ilk ağacını kes	Cut your first tree in the park
+QUEST_SEEDS_3	3 tohum topla	Collect 3 seeds
+QUEST_SOW_1	Fidan yatağına ilk fidanını dik	Plant your first sapling in a bed
+QUEST_MOSS_1	Pazardan bir yosun tankı al	Buy a moss tank at the market
+QUEST_WOOD_500	Parkta 500 odun kes	Chop 500 wood in the park
+QUEST_ROBOT_UP_1	Robotlarını oduncuya yükselt	Upgrade your robots to lumberjacks
+QUEST_SOW_4	4 fidan dik	Plant 4 saplings
+QUEST_SPRINKLER_1	Bir fıskiye al	Buy a sprinkler
+QUEST_SEED_LUCK_1	Kulübeden tohum kesesi al	Get a seed pouch at the lodge
+QUEST_WOOD_2000	Parkta %d odun kes	Chop %d wood in the park
+QUEST_SOW_8	%d fidan dik	Plant %d saplings
+QUEST_CHAINSAW	Kulübeden motorlu testereyi al	Get the chainsaw at the lodge
+QUEST_AIR_80_PARK	Parkta oksijeni %80'e çıkar	Raise oxygen to 80% in the park
+QUEST_GOAL_PARK	Hedefi tamamla ve güney kapısından geç	Finish the goal and walk through the south gate

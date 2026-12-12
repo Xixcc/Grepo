@@ -21,6 +21,9 @@ signal item_bought(item_id: String, peer: int)
 signal sold(money: float)
 signal notify(text: String)
 signal quest_completed(quest_id: String, reward: float)
+signal seeds_found(tree_id: int, amount: int)
+signal plot_changed(index: int)
+signal chapter_started(chapter: int)
 
 const SYNC_INTERVAL := 0.2
 const ROBOT_SPEED := 3.0
@@ -45,6 +48,13 @@ var goal_was_reached := false
 var completed := false
 var money_earned := 0.0
 var quest_index := 0
+## Chapter 2+: seeds drop from felled trees and are planted on plots that grow into protected trees.
+var seeds := 0.0
+var seeds_total := 0.0
+var planted := 0
+var wood_chopped := 0.0
+## [{pos: Vector3, state: 0 empty / 1 growing / 2 grown, t: seconds left}]
+var plots: Array = []
 
 ## tree id -> {kind, hp, max_hp, alive, pos: Vector3, field: int (-1 = garden), locked, regrow}
 var trees := {}
@@ -82,6 +92,11 @@ func new_run(p_slot: String) -> void:
 	completed = false
 	money_earned = 0.0
 	quest_index = 0
+	seeds = 0.0
+	seeds_total = 0.0
+	planted = 0
+	wood_chopped = 0.0
+	plots = []
 	trees = {}
 	players = {}
 	robots = []
@@ -96,8 +111,13 @@ func new_run(p_slot: String) -> void:
 func register_tree(id: int, kind: String, pos: Vector3, field := -1) -> void:
 	var def: Dictionary = Balance.get_value("trees." + kind)
 	var locked := field >= 0
-	trees[id] = {"kind": kind, "hp": float(def["hp"]), "max_hp": float(def["hp"]), "alive": not locked,
+	var hp := float(def["hp"]) * float(chap().get("hp_mult", 1.0))
+	trees[id] = {"kind": kind, "hp": hp, "max_hp": hp, "alive": not locked,
 		"pos": pos, "field": field, "locked": locked, "regrow": 0.0}
+
+
+func register_plot(pos: Vector3) -> void:
+	plots.append({"pos": pos, "state": 0, "t": 0.0})
 
 
 func start() -> void:
@@ -130,6 +150,11 @@ func player_count() -> int:
 
 
 # ---------------------------------------------------------------- derived values
+
+## This chapter's settings from balance.json.
+func chap() -> Dictionary:
+	return Balance.data["chapters"].get(str(chapter), {})
+
 
 func item_def(id: String) -> Dictionary:
 	return Balance.data["items"].get(id, {})
@@ -189,6 +214,8 @@ func oxygen_rate() -> float:
 	var o: Dictionary = Balance.data["oxygen"]
 	var produce := alive_tree_weight() * float(o["per_tree"])
 	produce += level("potted_plant") * float(item_def("potted_plant")["oxygen_per_sec"])
+	produce += level("moss_tank") * float(item_def("moss_tank")["oxygen_per_sec"])
+	produce += grown_plots() * float(chap().get("plant_oxygen", 0.0))
 	var consume := float(o["per_player_breath"]) * float(scaling()["breath"])
 	for id in ["robot", "feeder", "bench", "sawmill"]:
 		consume += level(id) * float(item_def(id).get("oxygen_cost", 0.0))
@@ -199,11 +226,33 @@ func wood_per_hit(peer: int, tree_kind: String) -> float:
 	var tool := Balance.tool_def(tool_tier.get(peer, 0))
 	var base := float(Balance.get_value("trees.%s.wood_per_hit" % tree_kind, 1.0))
 	var sharpen := 1.0 + level("sharpen") * float(item_def("sharpen")["wood_mult_per_level"])
-	return base * float(tool["wood_mult"]) * sharpen
+	return base * float(tool["wood_mult"]) * sharpen * float(chap().get("wood_mult", 1.0))
 
 
 func robot_wood_per_hit(tree_kind: String) -> float:
-	return float(Balance.get_value("trees.%s.wood_per_hit" % tree_kind, 1.0))
+	return float(Balance.get_value("trees.%s.wood_per_hit" % tree_kind, 1.0)) * float(chap().get("wood_mult", 1.0))
+
+
+func robot_hits_per_sec() -> float:
+	var up := 1.0 + level("robot_upgrade") * float(item_def("robot_upgrade")["hits_mult_per_level"])
+	return float(item_def("robot")["hits_per_sec"]) * up * chop_mult()
+
+
+func grown_plots() -> int:
+	var n := 0
+	for p in plots:
+		if int(p["state"]) == 2:
+			n += 1
+	return n
+
+
+func seed_chance() -> float:
+	return float(chap().get("seed_chance", 0.0)) + level("seed_luck") * float(item_def("seed_luck")["chance_per_level"])
+
+
+func grow_seconds() -> float:
+	var speed := 1.0 + level("sprinkler") * float(item_def("sprinkler")["grow_speed_per_level"])
+	return float(chap().get("plot_grow_seconds", 60.0)) / speed
 
 
 func swing_time(peer: int) -> float:
@@ -220,16 +269,26 @@ func stock(product: String) -> float:
 
 
 func trees_goal() -> int:
-	var base := int(Balance.get_value("chapters.1.trees_to_clear", 24))
+	var base := int(chap().get("trees_to_clear", 0))
 	return int(round(base * float(scaling()["goal"])))
 
 
+func plant_goal() -> int:
+	var base := int(chap().get("plant", 0))
+	var goal := int(round(base * float(scaling()["goal"])))
+	return mini(goal, plots.size()) if not plots.is_empty() else goal
+
+
+func wood_goal() -> float:
+	return round(float(chap().get("wood", 0.0)) * float(scaling()["goal"]))
+
+
 func oxygen_goal() -> float:
-	return float(Balance.get_value("chapters.1.min_oxygen", 50.0))
+	return float(chap().get("min_oxygen", 50.0))
 
 
 func goal_met() -> bool:
-	return trees_cut >= trees_goal() and oxygen >= oxygen_goal()
+	return trees_cut >= trees_goal() and planted >= plant_goal() and wood_chopped >= wood_goal() and oxygen >= oxygen_goal()
 
 
 # ---------------------------------------------------------------- store
@@ -243,6 +302,9 @@ func item_info(item_id: String, peer: int) -> Dictionary:
 		return info
 	var sc := scaling()
 	var n := level(item_id)
+	if not item_available(item_id):
+		info["reason"] = "SHOP_LOCKED_CHAPTER"
+		return info
 	if def.get("kind", "") == "tool":
 		var t := int(def["tier"])
 		info["price"] = round(float(Balance.tool_def(t)["price"]) * float(sc["price"]))
@@ -260,7 +322,7 @@ func item_info(item_id: String, peer: int) -> Dictionary:
 			price = round(float(prices[mini(n, prices.size() - 1)]) * float(sc["price"]))
 		else:
 			price = Balance.price(float(def["base_price"]), n, player_count())
-		if item_id == "potted_plant":
+		if item_id == "potted_plant" or item_id == "moss_tank":
 			price = round(price * (1.0 - float(sc["oxygen_device_discount"])))
 			info["oxygen_delta"] = float(def["oxygen_per_sec"])
 		elif def.has("oxygen_cost"):
@@ -274,6 +336,16 @@ func item_info(item_id: String, peer: int) -> Dictionary:
 			info["reason"] = "SHOP_LOCKED_AIR"
 	info["can_buy"] = info["reason"] == "" and money >= float(info["price"])
 	return info
+
+
+## Items appear from their chapter on ("from_chapter"); fields belong to chapter 1 only.
+func item_available(item_id: String) -> bool:
+	var def := item_def(item_id)
+	if chapter < int(def.get("from_chapter", 1)):
+		return false
+	if def.has("only_chapter") and chapter != int(def["only_chapter"]):
+		return false
+	return true
 
 
 func request_buy(item_id: String) -> void:
@@ -479,6 +551,19 @@ func _do_hit(tree_id: int, peer: int, from_pos: Vector3, robot := false) -> void
 			t["regrow"] = float(item_def("field")["regrow_seconds"])
 		gained += float(Balance.get_value("trees.%s.fell_bonus" % t["kind"], 0.0))
 		trees_cut += 1
+		if seed_chance() > 0.0:
+			var found := 0
+			var chance := seed_chance() * (1.5 if t["kind"] == "big" else 1.0)
+			while chance > 0.0:
+				if randf() < minf(chance, 1.0):
+					found += 1
+				chance -= 1.0
+			if found > 0:
+				seeds += found
+				seeds_total += found
+				seeds_found.emit(tree_id, found)
+				if Net.is_online():
+					_rpc_seeds.rpc(tree_id, found)
 		var dir: Vector3 = (t["pos"] - from_pos)
 		dir.y = 0.0
 		if dir.length() < 0.01:
@@ -490,8 +575,70 @@ func _do_hit(tree_id: int, peer: int, from_pos: Vector3, robot := false) -> void
 	else:
 		_emit_hit(tree_id, gained, peer)
 	wood += gained
+	wood_chopped += gained
 	check_quests()
 	changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_seeds(tree_id: int, amount: int) -> void:
+	seeds_found.emit(tree_id, amount)
+
+
+# ---------------------------------------------------------------- planting (chapter 2+)
+
+func request_plant(index: int) -> void:
+	if Net.is_authority():
+		_do_plant(index)
+	else:
+		_rpc_plant.rpc_id(1, index)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_plant(index: int) -> void:
+	if Net.is_authority():
+		_do_plant(index)
+
+
+func _do_plant(index: int) -> bool:
+	if index < 0 or index >= plots.size() or seeds < 1.0:
+		return false
+	var p: Dictionary = plots[index]
+	if int(p["state"]) != 0:
+		return false
+	seeds -= 1.0
+	p["state"] = 1
+	p["t"] = grow_seconds()
+	planted += 1
+	_emit_plot(index)
+	check_quests()
+	changed.emit()
+	return true
+
+
+func _emit_plot(index: int) -> void:
+	plot_changed.emit(index)
+	if Net.is_online():
+		_rpc_plot.rpc(index, int(plots[index]["state"]))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_plot(index: int, state: int) -> void:
+	if index < plots.size():
+		plots[index]["state"] = state
+	plot_changed.emit(index)
+
+
+func _simulate_plots(delta: float) -> void:
+	var speed := 1.0 + level("sprinkler") * float(item_def("sprinkler")["grow_speed_per_level"])
+	for i in plots.size():
+		var p: Dictionary = plots[i]
+		if int(p["state"]) != 1:
+			continue
+		p["t"] = float(p["t"]) - delta * speed * chop_mult()
+		if p["t"] <= 0.0:
+			p["state"] = 2
+			_emit_plot(i)
 
 
 func _emit_hit(tree_id: int, gained: float, peer: int) -> void:
@@ -617,13 +764,50 @@ func _finish_chapter() -> void:
 		return
 	completed = true
 	running = false
-	Platform.unlock("chapter1")
+	Platform.unlock("chapter%d" % chapter)
 	if min_oxygen >= 30.0:
 		Platform.unlock("clean_air")
 	save_now()
 	chapter_completed.emit()
 	if Net.is_online():
 		_rpc_completed.rpc()
+
+
+func has_next_chapter() -> bool:
+	return Balance.data["chapters"].has(str(chapter + 1))
+
+
+## Moves the team into the next chapter's area. Money, tools, upgrades, workers and machines
+## come along; the trees, fields, quests and the goal are the new area's.
+func request_next_chapter() -> void:
+	if Net.is_authority():
+		begin_chapter(chapter + 1)
+
+
+func begin_chapter(n: int) -> void:
+	chapter = n
+	trees = {}
+	trees_cut = 0
+	wood_chopped = 0.0
+	planted = 0
+	plots = []
+	quest_index = 0
+	money_earned = 0.0
+	goal_was_reached = false
+	completed = false
+	owned["field"] = 0
+	min_oxygen = oxygen
+	robots = []
+	save_now()
+	chapter_started.emit(n)
+	if Net.is_online():
+		_rpc_chapter_started.rpc(n)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_chapter_started(n: int) -> void:
+	chapter = n
+	chapter_started.emit(n)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -635,7 +819,7 @@ func _rpc_completed() -> void:
 # ---------------------------------------------------------------- quests
 
 func quests() -> Array:
-	return Balance.get_value("quests", [])
+	return Balance.data["quests"].get(str(chapter), [])
 
 
 ## Current quest or {} when all are done.
@@ -656,6 +840,9 @@ func quest_progress(q: Dictionary) -> float:
 		"trees_cut": return float(trees_cut)
 		"money_earned": return money_earned
 		"made_plank": return float(made["plank"]) + float(made["fine_plank"])
+		"planted": return float(planted)
+		"seeds": return seeds_total
+		"wood_chopped": return wood_chopped
 		"tool": return float(tool_tier.get(Net.local_id(), 0))
 		"oxygen": return oxygen
 		"goal": return 1.0 if goal_met() else 0.0
@@ -730,6 +917,7 @@ func simulate(delta: float) -> void:
 	_simulate_robots(delta)
 	_simulate_machines(delta)
 	_simulate_regrowth(delta)
+	_simulate_plots(delta)
 	check_quests()
 	if not goal_was_reached and goal_met():
 		goal_was_reached = true
@@ -742,7 +930,7 @@ func _sync_robot_count() -> void:
 
 
 func _simulate_robots(delta: float) -> void:
-	var hit_interval := 1.0 / (float(item_def("robot")["hits_per_sec"]) * chop_mult())
+	var hit_interval := 1.0 / robot_hits_per_sec()
 	var taken := {}
 	for r in robots:
 		if r["target"] != -1 and (not trees.has(r["target"]) or not trees[r["target"]]["alive"]):
@@ -789,6 +977,8 @@ func snapshot() -> Dictionary:
 		"tool_tier": tool_tier, "oxygen": oxygen, "elapsed": elapsed, "trees_cut": trees_cut,
 		"players": players, "robots": robot_list, "machines": machines, "min_oxygen": min_oxygen,
 		"quest_index": quest_index, "money_earned": money_earned,
+		"seeds": seeds, "seeds_total": seeds_total, "planted": planted, "wood_chopped": wood_chopped,
+		"chapter": chapter,
 	}
 
 
@@ -808,6 +998,10 @@ func _rpc_sync(s: Dictionary) -> void:
 	min_oxygen = s["min_oxygen"]
 	quest_index = s["quest_index"]
 	money_earned = s["money_earned"]
+	seeds = s["seeds"]
+	seeds_total = s["seeds_total"]
+	planted = s["planted"]
+	wood_chopped = s["wood_chopped"]
 	robots = []
 	for r in s["robots"]:
 		robots.append({"pos": Vector3(r[0], 0, r[1]), "target": r[2], "cooldown": 0.0})
@@ -825,7 +1019,8 @@ func to_save() -> Dictionary:
 			damaged[str(id)] = t["hp"]
 	var my_tool: int = tool_tier.get(Net.local_id(), 0)
 	return {
-		"version": 2, "chapter": chapter, "wood": wood, "money": money, "products": products,
+		"version": 3, "chapter": chapter, "seeds": seeds, "seeds_total": seeds_total,
+		"planted": planted, "wood_chopped": wood_chopped, "plots": _plot_states(), "wood": wood, "money": money, "products": products,
 		"made": made, "owned": owned, "tool": my_tool, "machines": machines,
 		"oxygen": oxygen, "min_oxygen": min_oxygen, "elapsed": elapsed, "trees_cut": trees_cut,
 		"felled": felled, "damaged": damaged, "completed": completed,
@@ -863,6 +1058,14 @@ func apply_save(d: Dictionary) -> void:
 			machines.append({"type": String(m["type"]), "queue": float(m["queue"]), "progress": 0.0})
 		for i in level("field"):
 			_unlock_field(i)
+		seeds = float(d.get("seeds", 0.0))
+		seeds_total = float(d.get("seeds_total", 0.0))
+		planted = int(d.get("planted", 0))
+		wood_chopped = float(d.get("wood_chopped", 0.0))
+		var ps: Array = d.get("plots", [])
+		for i in mini(ps.size(), plots.size()):
+			plots[i]["state"] = int(ps[i][0])
+			plots[i]["t"] = float(ps[i][1])
 	else:
 		money = wood  # convert the old wood stash into money once
 		wood = 0.0
@@ -874,6 +1077,13 @@ func apply_save(d: Dictionary) -> void:
 		if trees.has(int(id)):
 			trees[int(id)]["hp"] = float(dmg[id])
 	goal_was_reached = goal_met()
+
+
+func _plot_states() -> Array:
+	var out := []
+	for p in plots:
+		out.append([int(p["state"]), float(p["t"])])
+	return out
 
 
 func save_now() -> void:

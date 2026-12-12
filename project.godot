@@ -35,5 +35,15 @@ common/physics_ticks_per_second=60
 
 [rendering]
 
-anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+textures/default_filters/anisotropic_filtering_level=3
 environment/defaults/default_clear_color=Color(0.55, 0.75, 0.95, 1)
+
+[shader_globals]
+
+air_health={
+"type": "float",
+"value": 1.0
+}

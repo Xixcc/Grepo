@@ -17,6 +17,7 @@ func _ready() -> void:
 	_test_save_roundtrip()
 	_test_number_format()
 	_test_quests()
+	_test_chapter2()
 	await _test_scene_boots()
 	print("\n%s: %d failure(s)" % ["FAILED" if failures else "ALL TESTS PASSED", failures])
 	get_tree().quit(1 if failures else 0)
@@ -196,10 +197,74 @@ func _test_quests() -> void:
 	Game.apply_save(saved)
 	check(Game.current_quest()["id"] == "robot_1", "quest progress survives save/load")
 	var keys_ok := true
-	for q in Game.quests():
-		if TranslationServer.translate("QUEST_" + String(q["id"]).to_upper()) == "QUEST_" + String(q["id"]).to_upper():
-			keys_ok = false
+	for ch in Balance.data["quests"]:
+		for q in Balance.data["quests"][ch]:
+			if TranslationServer.translate("QUEST_" + String(q["id"]).to_upper()) == "QUEST_" + String(q["id"]).to_upper():
+				keys_ok = false
+				print("       missing QUEST_" + String(q["id"]).to_upper())
 	check(keys_ok, "every quest has a translation")
+	var items_ok := true
+	for id in Balance.data["items"]:
+		for suffix in ["", "_DESC"]:
+			var key: String = "ITEM_" + String(id).to_upper() + suffix
+			if TranslationServer.translate(key) == key:
+				items_ok = false
+				print("       missing " + key)
+	check(items_ok, "every item has a name and description")
+
+
+func _test_chapter2() -> void:
+	print("chapter 2")
+	_fresh()
+	Game.money = 2000.0
+	Game.request_buy("robot")
+	Game.request_buy("bench")
+	check(not Game.item_available("moss_tank"), "moss tank hidden in chapter 1")
+	check(Game.item_available("field"), "fields sold in chapter 1")
+	Game.trees_cut = 30
+	Game.oxygen = 80.0
+	Game.request_finish_chapter()
+	check(Game.completed, "chapter 1 finished")
+	var robots := Game.level("robot")
+	Game.begin_chapter(2)
+	check(Game.chapter == 2 and not Game.completed, "chapter 2 started")
+	check(Game.level("robot") == robots and Game.money >= 1000.0, "robots and money carry over")
+	check(not Game.item_available("field") and Game.item_available("moss_tank"), "chapter 2 shop items")
+	check(Game.current_quest()["id"] == "park_tree", "chapter 2 quests start fresh")
+	# rebuild the park state as the scene would: trees + plots, then load the carried-over save
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
+	Game.new_run("test")
+	Game.chapter = 2
+	for i in 10:
+		Game.register_tree(i, "medium", Vector3(i * 3.0, 0, 0))
+	for k in 4:
+		Game.register_plot(Vector3(k * 2.0, 0, 20))
+	Game.apply_save(saved)
+	Game.start()
+	check(Game.trees[0]["max_hp"] == 14.0, "park trees are tougher (hp x2)")
+	var before := Game.wood
+	Game.request_hit(0, Vector3.ZERO)
+	check(is_equal_approx(Game.wood - before, 8.0), "park trees give x4 wood (%.1f)" % (Game.wood - before))
+	Game.seeds = 0.0
+	check(not Game._do_plant(0), "can't plant without seeds")
+	Game.seeds = 2.0
+	check(Game._do_plant(0) and Game.planted == 1 and Game.seeds == 1.0, "planting uses a seed")
+	var rate := Game.oxygen_rate()
+	for i in 600:
+		Game.simulate(0.1)
+	check(int(Game.plots[0]["state"]) == 2, "sapling grows into a protected tree")
+	check(Game.oxygen_rate() > rate, "grown sapling adds oxygen")
+	for i in range(1, 10):
+		for k in 15:
+			Game.request_hit(i, Vector3.ZERO)
+	check(Game.seeds_total > 0.0, "felled park trees drop seeds (%d)" % Game.seeds_total)
+	var s2: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
+	Game.new_run("test")
+	Game.chapter = 2
+	for k in 4:
+		Game.register_plot(Vector3(k * 2.0, 0, 20))
+	Game.apply_save(s2)
+	check(int(Game.plots[0]["state"]) == 2 and Game.planted == 1, "plots survive save/load")
 
 
 func _test_scene_boots() -> void:
@@ -214,6 +279,19 @@ func _test_scene_boots() -> void:
 	var p = scene.get("player")
 	check(p != null and p.is_inside_tree(), "player spawned")
 	scene.queue_free()
+	await get_tree().process_frame
+	Game.new_run("test")
+	Game.begin_chapter(2)
+	GameLaunch.continue_save = true
+	var park: Node = load("res://scenes/park.tscn").instantiate()
+	root.add_child(park)
+	for i in 30:
+		await get_tree().process_frame
+	check(Game.chapter == 2 and Game.trees.size() == 56, "park spawns 56 trees (%d)" % Game.trees.size())
+	check(Game.plots.size() == 24, "park has 24 planting spots (%d)" % Game.plots.size())
+	check(Game.running, "park running")
+	park.queue_free()
+	GameLaunch.continue_save = false
 	await get_tree().process_frame
 	var menu: Node = load("res://scenes/main_menu.tscn").instantiate()
 	root.add_child(menu)

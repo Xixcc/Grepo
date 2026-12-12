@@ -1,7 +1,6 @@
 extends Control
 ## Main menu: new game / continue / co-op (later) / settings / quit. Plays the lobby music.
 
-const GAME_SCENE := "res://scenes/game.tscn"
 const SOLO_SLOT := "solo"
 
 var _center: CenterContainer
@@ -77,7 +76,7 @@ func _show_main() -> void:
 	gap.custom_minimum_size.y = 20
 	v.add_child(gap)
 	var first: Button
-	if Platform.has_save(SOLO_SLOT) and not Platform.load_game(SOLO_SLOT).get("completed", false):
+	if _can_continue():
 		first = UI.button(tr("MENU_CONTINUE"), func() -> void: _start(true))
 		v.add_child(first)
 	var new_btn := UI.button(tr("MENU_NEW"), func() -> void: _start(false))
@@ -99,9 +98,37 @@ func _show_settings() -> void:
 	_center.add_child(s)
 
 
+func _can_continue() -> bool:
+	if not Platform.has_save(SOLO_SLOT):
+		return false
+	var d := Platform.load_game(SOLO_SLOT)
+	if not d.get("completed", false):
+		return true
+	return Balance.data["chapters"].has(str(int(d.get("chapter", 1)) + 1))
+
+
 func _start(continue_save: bool) -> void:
 	GameLaunch.continue_save = continue_save
-	Game.slot = SOLO_SLOT
+	# screenshot runs use their own slot so they never touch the player's save
+	var slot := "autoshot" if GameLaunch.autoshot != "" else SOLO_SLOT
+	Game.slot = slot
+	var chapter := 1
 	if not continue_save:
-		Platform.delete_save(SOLO_SLOT)
-	get_tree().change_scene_to_file(GAME_SCENE)
+		Platform.delete_save(slot)
+		if GameLaunch.start_chapter > 1:
+			# dev shortcut: jump straight into a later chapter with a fresh team
+			Game.new_run(slot)
+			Game.begin_chapter(GameLaunch.start_chapter)
+			GameLaunch.continue_save = true
+			chapter = GameLaunch.start_chapter
+	else:
+		var d := Platform.load_game(slot)
+		chapter = int(d.get("chapter", 1))
+		if d.get("completed", false) and Balance.data["chapters"].has(str(chapter + 1)):
+			# finished a chapter last time: carry everything over into the next one
+			Game.new_run(slot)
+			Game.chapter = chapter
+			Game.apply_save(d)
+			Game.begin_chapter(chapter + 1)
+			chapter += 1
+	get_tree().change_scene_to_file(GameLaunch.scene_for(chapter))

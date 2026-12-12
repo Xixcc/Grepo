@@ -11,6 +11,7 @@ const ACHIEVEMENTS := {
 	"first_robot": "ACH_FIRST_ROBOT",
 	"green_thumb": "ACH_GREEN_THUMB",
 	"chapter1": "ACH_CHAPTER1",
+	"chapter2": "ACH_CHAPTER2",
 	"clean_air": "ACH_CLEAN_AIR",
 	"passed_out": "ACH_PASSED_OUT",
 }

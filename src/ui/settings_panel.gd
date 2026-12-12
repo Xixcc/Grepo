@@ -42,6 +42,15 @@ func _ready() -> void:
 		_commit())
 	_row("SET_FULLSCREEN", fs)
 
+	var gfx := OptionButton.new()
+	for i in 3:
+		gfx.add_item(tr(["GFX_LOW", "GFX_MEDIUM", "GFX_HIGH"][i]), i)
+	gfx.select(Settings.graphics)
+	gfx.item_selected.connect(func(i: int) -> void:
+		Settings.graphics = i
+		_commit())
+	_row("SET_GRAPHICS", gfx)
+
 	var nums := OptionButton.new()
 	nums.add_item(tr("NUM_SHORT"), 0)
 	nums.add_item(tr("NUM_FULL"), 1)

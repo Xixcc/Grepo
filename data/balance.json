@@ -40,7 +40,8 @@
   "tools": [
     { "id": "stone_axe", "price": 0.0,   "damage": 1.0, "wood_mult": 1.0, "swing_time": 0.55 },
     { "id": "iron_axe",  "price": 120.0, "damage": 2.0, "wood_mult": 2.0, "swing_time": 0.45 },
-    { "id": "steel_axe", "price": 900.0, "damage": 3.0, "wood_mult": 3.5, "swing_time": 0.38 }
+    { "id": "steel_axe", "price": 900.0, "damage": 3.0, "wood_mult": 3.5, "swing_time": 0.38 },
+    { "id": "chainsaw",  "price": 6000.0, "damage": 5.0, "wood_mult": 6.0, "swing_time": 0.3 }
   ],
 
   "_items_comment": "store = market (otomasyon, pazar) veya house (kişisel geliştirmeler, ev). Fiyatlar para cinsinden.",
@@ -51,38 +52,63 @@
     "boots":        { "store": "house",  "section": "body",       "base_price": 40.0, "max": 5, "speed_per_level": 0.08 },
     "lungs":        { "store": "house",  "section": "body",       "base_price": 60.0, "max": 4, "penalty_cut_per_level": 0.2 },
     "haggle":       { "store": "house",  "section": "trade",      "base_price": 80.0, "max": 5, "sell_bonus_per_level": 0.1 },
+    "chainsaw":     { "store": "house",  "section": "tools",      "kind": "tool", "tier": 3, "requires_tier": 2, "from_chapter": 2 },
+    "seed_luck":    { "store": "house",  "section": "nature",     "base_price": 300.0, "max": 5, "chance_per_level": 0.1, "from_chapter": 2 },
 
     "robot":        { "store": "market", "section": "workers",    "base_price": 40.0,  "max": 6, "hits_per_sec": 0.5, "oxygen_cost": 0.2 },
     "feeder":       { "store": "market", "section": "workers",    "base_price": 150.0, "max": 3, "units_per_sec": 1.0, "oxygen_cost": 0.03 },
     "cart":         { "store": "market", "section": "workers",    "base_price": 220.0, "max": 1, "interval": 20.0, "price_cut": 0.1 },
+    "robot_upgrade":{ "store": "market", "section": "workers",    "base_price": 800.0, "max": 5, "hits_mult_per_level": 0.5, "from_chapter": 2 },
     "bench":        { "store": "market", "section": "machines",   "base_price": 60.0,  "max": 3, "output": "plank", "seconds_per_unit": 1.5, "oxygen_cost": 0.05, "capacity": 200 },
     "sawmill":      { "store": "market", "section": "machines",   "base_price": 500.0, "max": 2, "output": "fine_plank", "seconds_per_unit": 0.7, "oxygen_cost": 0.15, "capacity": 400 },
     "potted_plant": { "store": "market", "section": "oxygen",     "base_price": 25.0,  "max": 12, "oxygen_per_sec": 0.18 },
-    "field":        { "store": "market", "section": "land",       "prices": [150.0, 400.0, 900.0], "max": 3, "trees": 6, "regrow_seconds": 40.0 }
+    "moss_tank":    { "store": "market", "section": "oxygen",     "base_price": 600.0, "max": 8, "oxygen_per_sec": 0.45, "from_chapter": 2 },
+    "sprinkler":    { "store": "market", "section": "land",       "base_price": 400.0, "max": 4, "grow_speed_per_level": 0.35, "from_chapter": 2 },
+    "field":        { "store": "market", "section": "land",       "prices": [150.0, 400.0, 900.0], "max": 3, "trees": 6, "regrow_seconds": 40.0, "only_chapter": 1 }
   },
 
   "chapters": {
-    "1": { "id": "home_garden", "trees_to_clear": 24, "min_oxygen": 50.0 }
+    "1": { "id": "home_garden", "trees_to_clear": 24, "min_oxygen": 50.0 },
+    "2": { "id": "park", "plant": 12, "wood": 4000, "min_oxygen": 50.0, "wood_mult": 4.0, "hp_mult": 2.0,
+           "seed_chance": 0.4, "plot_grow_seconds": 45.0, "plant_oxygen": 0.06 }
   },
 
-  "quests": [
-    { "id": "first_tree",  "type": "trees_cut",     "target": 1,   "reward": 5 },
-    { "id": "sell_20",     "type": "money_earned",  "target": 20,  "reward": 10 },
-    { "id": "robot_1",     "type": "robot",         "target": 1,   "reward": 15 },
-    { "id": "bench_1",     "type": "bench",         "target": 1,   "reward": 20 },
-    { "id": "planks_20",   "type": "made_plank",    "target": 20,  "reward": 25 },
-    { "id": "plant_1",     "type": "potted_plant",  "target": 1,   "reward": 15 },
-    { "id": "sharpen_2",   "type": "sharpen",       "target": 2,   "reward": 30 },
-    { "id": "trees_8",     "type": "trees_cut",     "target": 8,   "reward": 40, "scales": true },
-    { "id": "iron_axe",    "type": "tool",          "target": 1,   "reward": 50 },
-    { "id": "field_1",     "type": "field",         "target": 1,   "reward": 60 },
-    { "id": "feeder_1",    "type": "feeder",        "target": 1,   "reward": 60 },
-    { "id": "air_80",      "type": "oxygen",        "target": 80,  "reward": 80 },
-    { "id": "money_1000",  "type": "money_earned",  "target": 1000,"reward": 120 },
-    { "id": "trees_16",    "type": "trees_cut",     "target": 16,  "reward": 120, "scales": true },
-    { "id": "sawmill_1",   "type": "sawmill",       "target": 1,   "reward": 150 },
-    { "id": "goal",        "type": "goal",          "target": 1,   "reward": 0 }
-  ],
+  "quests": {
+    "1": [
+      { "id": "first_tree",  "type": "trees_cut",     "target": 1,   "reward": 5 },
+      { "id": "sell_20",     "type": "money_earned",  "target": 20,  "reward": 10 },
+      { "id": "robot_1",     "type": "robot",         "target": 1,   "reward": 15 },
+      { "id": "bench_1",     "type": "bench",         "target": 1,   "reward": 20 },
+      { "id": "planks_20",   "type": "made_plank",    "target": 20,  "reward": 25 },
+      { "id": "plant_1",     "type": "potted_plant",  "target": 1,   "reward": 15 },
+      { "id": "sharpen_2",   "type": "sharpen",       "target": 2,   "reward": 30 },
+      { "id": "trees_8",     "type": "trees_cut",     "target": 8,   "reward": 40, "scales": true },
+      { "id": "iron_axe",    "type": "tool",          "target": 1,   "reward": 50 },
+      { "id": "field_1",     "type": "field",         "target": 1,   "reward": 60 },
+      { "id": "feeder_1",    "type": "feeder",        "target": 1,   "reward": 60 },
+      { "id": "air_80",      "type": "oxygen",        "target": 80,  "reward": 80 },
+      { "id": "money_1000",  "type": "money_earned",  "target": 1000,"reward": 120 },
+      { "id": "trees_16",    "type": "trees_cut",     "target": 16,  "reward": 120, "scales": true },
+      { "id": "sawmill_1",   "type": "sawmill",       "target": 1,   "reward": 150 },
+      { "id": "goal",        "type": "goal",          "target": 1,   "reward": 0 }
+    ],
+    "2": [
+      { "id": "park_tree",   "type": "trees_cut",     "target": 1,    "reward": 50 },
+      { "id": "seeds_3",     "type": "seeds",         "target": 3,    "reward": 60 },
+      { "id": "sow_1",       "type": "planted",       "target": 1,    "reward": 80 },
+      { "id": "moss_1",      "type": "moss_tank",     "target": 1,    "reward": 150 },
+      { "id": "wood_500",    "type": "wood_chopped",  "target": 500,  "reward": 150 },
+      { "id": "robot_up_1",  "type": "robot_upgrade", "target": 1,    "reward": 200 },
+      { "id": "sow_4",       "type": "planted",       "target": 4,    "reward": 200 },
+      { "id": "sprinkler_1", "type": "sprinkler",     "target": 1,    "reward": 200 },
+      { "id": "seed_luck_1", "type": "seed_luck",     "target": 1,    "reward": 250 },
+      { "id": "wood_2000",   "type": "wood_chopped",  "target": 2000, "reward": 400, "scales": true },
+      { "id": "sow_8",       "type": "planted",       "target": 8,    "reward": 400, "scales": true },
+      { "id": "chainsaw",    "type": "tool",          "target": 3,    "reward": 800 },
+      { "id": "air_80_park", "type": "oxygen",        "target": 80,   "reward": 500 },
+      { "id": "goal_park",   "type": "goal",          "target": 1,    "reward": 0 }
+    ]
+  },
 
   "autosave_seconds": 30.0
 }

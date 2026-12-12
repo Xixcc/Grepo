@@ -25,8 +25,8 @@ var _bob_t := 0.0
 var _last_hint := ""
 var _was_downed := false
 var _time := 0.0
-var _stone_head: MeshInstance3D
-var _iron_head: MeshInstance3D
+var _heads: Array = []
+var _saw: Node3D
 
 
 static func ProjectSetting_gravity() -> float:
@@ -60,27 +60,85 @@ func _build_axe() -> void:
 	_camera.add_child(_axe)
 	_axe_rest = Transform3D(Basis.from_euler(Vector3(-0.15, -1.2, 0.3)).scaled(Vector3.ONE * 0.75), Vector3(0.4, -0.5, -0.6))
 	_axe.transform = _axe_rest
-	Shapes.box(_axe, Vector3(0.05, 0.62, 0.05), Color(0.55, 0.36, 0.2), Vector3(0, 0.12, 0))
-	_stone_head = Shapes.box(_axe, Vector3(0.07, 0.16, 0.22), Color(0.55, 0.55, 0.52), Vector3(0, 0.38, -0.09))
-	_iron_head = Shapes.box(_axe, Vector3(0.05, 0.2, 0.26), Color(0.78, 0.8, 0.85), Vector3(0, 0.38, -0.11))
-	# bright cutting edges
-	Shapes.box(_stone_head, Vector3(0.074, 0.15, 0.035), Color(0.78, 0.77, 0.72), Vector3(0, 0, -0.11))
-	Shapes.box(_iron_head, Vector3(0.054, 0.19, 0.035), Color(0.96, 0.98, 1.0), Vector3(0, 0, -0.13))
-	for m in [_stone_head, _iron_head]:
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# handle: slightly tapered wood with a leather grip
+	Shapes.use("planks")
+	Shapes.cyl(_axe, 0.022, 0.028, 0.66, Color(0.6, 0.4, 0.22), Vector3(0, 0.12, 0), 10)
+	Shapes.use("cloth")
+	Shapes.cyl(_axe, 0.032, 0.032, 0.16, Color(0.3, 0.2, 0.14), Vector3(0, -0.1, 0), 10)
+	Shapes.use("")
+	_heads = []
+	var looks := [[Color(0.5, 0.5, 0.47), "stone", 0.9], [Color(0.62, 0.64, 0.68), "metal", 1.0], [Color(0.42, 0.48, 0.58), "metal", 1.1]]
+	for l in looks:
+		var head := Node3D.new()
+		head.position = Vector3(0, 0.39, 0)
+		_axe.add_child(head)
+		Shapes.use(l[1])
+		Shapes.box(head, Vector3(0.075, 0.1, 0.09), l[0].darkened(0.15), Vector3(0, 0, 0.0))
+		var blade := MeshInstance3D.new()
+		blade.mesh = _blade_mesh(float(l[2]))
+		blade.material_override = Shapes.mat(l[0], l[1])
+		blade.position = Vector3(0, 0, -0.14)
+		head.add_child(blade)
+		# polished edge
+		Shapes.use("metal")
+		Shapes.box(head, Vector3(0.012, 0.2 * float(l[2]), 0.02), l[0].lightened(0.45), Vector3(0, 0, -0.235 * float(l[2]) + 0.0))
+		Shapes.use("")
+		_heads.append(head)
+	# chainsaw (chapter 2 tool)
+	_saw = Node3D.new()
+	_saw.position = Vector3(0, 0.2, 0)
+	_axe.add_child(_saw)
+	Shapes.use("paint")
+	Shapes.box(_saw, Vector3(0.14, 0.16, 0.26), Color(0.95, 0.5, 0.12), Vector3(0, 0.0, 0.05))
+	Shapes.box(_saw, Vector3(0.05, 0.05, 0.16), Color(0.15, 0.15, 0.15), Vector3(0, 0.11, 0.08))
+	Shapes.use("metal")
+	Shapes.box(_saw, Vector3(0.02, 0.07, 0.48), Color(0.75, 0.77, 0.8), Vector3(0, -0.01, -0.3))
+	Shapes.box(_saw, Vector3(0.026, 0.09, 0.46), Color(0.25, 0.25, 0.27), Vector3(0, -0.01, -0.3))
+	Shapes.use("")
+	for c in _axe.get_children():
+		_no_shadow(c)
 	_update_axe_look()
 
 
+func _no_shadow(n: Node) -> void:
+	if n is GeometryInstance3D:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in n.get_children():
+		_no_shadow(c)
+
+
+## Axe blade: flares from the eye to a wide, thin cutting edge.
+static func _blade_mesh(scale_f: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts: Array[Vector3] = []
+	for x in [-1.0, 1.0]:
+		for y in [-1.0, 1.0]:
+			pts.append(Vector3(x * 0.03, y * 0.045, 0.09) * scale_f)
+			pts.append(Vector3(x * 0.004, y * 0.11, -0.09) * scale_f)
+	# faces of the convex wedge
+	var faces := [[0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6], [0, 1, 3, 2], [4, 5, 7, 6]]
+	for f in faces:
+		var poly: Array[Vector3] = []
+		for i in f:
+			poly.append(pts[i])
+		Shapes._poly(st, poly)
+	return st.commit()
+
+
 func _update_axe_look() -> void:
-	var iron: bool = Game.tool_tier.get(Net.local_id(), 0) >= 1
-	_iron_head.visible = iron
-	_stone_head.visible = not iron
+	var t: int = Game.tool_tier.get(Net.local_id(), 0)
+	for i in _heads.size():
+		_heads[i].visible = i == mini(t, 2) and t < 3
+	_saw.visible = t >= 3
+	_axe.get_child(0).visible = t < 3
+	_axe.get_child(1).visible = t < 3
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled:
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and GameLaunch.autoshot == "":
 		var s := Settings.mouse_sensitivity * 0.01
 		rotate_y(-event.relative.x * s)
 		_camera.rotate_x(-event.relative.y * s)

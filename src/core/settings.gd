@@ -12,6 +12,8 @@ var master_volume := 0.8
 var music_volume := 0.6
 var fullscreen := false
 var short_numbers := true
+## Graphics quality: 0 = low, 1 = medium, 2 = high.
+var graphics := 2
 
 
 func _ready() -> void:
@@ -24,6 +26,7 @@ func _ready() -> void:
 		music_volume = cfg.get_value("audio", "music", music_volume)
 		fullscreen = cfg.get_value("video", "fullscreen", fullscreen)
 		short_numbers = cfg.get_value("game", "short_numbers", short_numbers)
+		graphics = cfg.get_value("video", "graphics", graphics)
 	apply()
 
 
@@ -46,4 +49,5 @@ func save() -> void:
 	cfg.set_value("audio", "master", master_volume)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("video", "fullscreen", fullscreen)
+	cfg.set_value("video", "graphics", graphics)
 	cfg.save(PATH)

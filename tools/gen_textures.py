@@ -125,5 +125,64 @@ def build():
     save("dirt", dirt)
 
 
+def leaf_poly(cx, cy, length, width, angle):
+    """Pointed leaf outline (list of points) centred at the stem end."""
+    pts = []
+    for i in range(13):
+        t = i / 12
+        w = math.sin(t * math.pi) ** 0.8 * width
+        pts.append((t * length, w))
+    for i in range(12, -1, -1):
+        t = i / 12
+        w = math.sin(t * math.pi) ** 0.8 * width
+        pts.append((t * length, -w))
+    ca, sa = math.cos(angle), math.sin(angle)
+    return [(cx + x * ca - y * sa, cy + x * sa + y * ca) for x, y in pts]
+
+
+def build_foliage():
+    """RGBA leaf-cluster cards for tree crowns (alpha-tested in the foliage shader)."""
+    from PIL import ImageDraw
+    big = 1024
+    # broad leaves: a round cluster of overlapping leaves, darker towards the back
+    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    rnd = random.Random(77)
+    for i in range(120):
+        a = rnd.random() * math.tau
+        r = (rnd.random() ** 0.6) * big * 0.36
+        cx = big / 2 + math.cos(a) * r
+        cy = big / 2 + math.sin(a) * r
+        ang = a + rnd.uniform(-0.9, 0.9)
+        length = rnd.uniform(110, 170)
+        tone = int(255 * (0.55 + 0.45 * (i / 120)) * rnd.uniform(0.85, 1.0))
+        d.polygon(leaf_poly(cx - math.cos(ang) * length * 0.5, cy - math.sin(ang) * length * 0.5, length, length * 0.32, ang), fill=(tone, tone, tone, 255))
+        # midrib
+        d.line([(cx - math.cos(ang) * length * 0.45, cy - math.sin(ang) * length * 0.45),
+                (cx + math.cos(ang) * length * 0.4, cy + math.sin(ang) * length * 0.4)], fill=(int(tone * 0.7),) * 3 + (255,), width=4)
+    img = img.resize((512, 512), Image.LANCZOS)
+    img.save(os.path.join(OUT, "leaves.png"))
+    print("wrote leaves")
+    # needles: a dense round tuft of short strokes, for pines
+    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    rnd = random.Random(78)
+    for k in range(900):
+        a = rnd.random() * math.tau
+        r = (rnd.random() ** 0.5) * big * 0.33
+        px = big / 2 + math.cos(a) * r
+        py = big / 2 + math.sin(a) * r
+        na = a + rnd.uniform(-0.6, 0.6)
+        nl = rnd.uniform(60, 110)
+        tone = int(255 * (0.5 + 0.5 * k / 900) * rnd.uniform(0.85, 1.0))
+        d.line([(px, py), (px + math.cos(na) * nl, py + math.sin(na) * nl)], fill=(tone, tone, tone, 255), width=11)
+    img = img.resize((512, 512), Image.LANCZOS)
+    img.save(os.path.join(OUT, "needles.png"))
+    print("wrote needles")
+
+
 if __name__ == "__main__":
-    build()
+    import sys
+    if "foliage" not in sys.argv:
+        build()
+    build_foliage()

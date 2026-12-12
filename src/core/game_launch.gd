@@ -12,6 +12,18 @@ static var open_shop := false
 static var wood_override := -1.0
 static var money_override := -1.0
 static var open_house := false
+## Dev/test: --pos=x,y,z and --yaw=deg place the camera for the screenshot.
+static var shot_pos := Vector3.INF
+static var shot_yaw := 0.0
+## Dev/test: --chapter=N starts a new game directly in chapter N.
+static var start_chapter := 0
+
+
+const LEVEL_SCENES := {1: "res://scenes/game.tscn", 2: "res://scenes/park.tscn"}
+
+
+static func scene_for(chapter: int) -> String:
+	return LEVEL_SCENES.get(chapter, LEVEL_SCENES[1])
 
 
 static func parse_cmdline() -> void:
@@ -26,5 +38,12 @@ static func parse_cmdline() -> void:
 			money_override = float(arg.get_slice("=", 1))
 		elif arg == "--house":
 			open_house = true
+		elif arg.begins_with("--pos="):
+			var v := arg.get_slice("=", 1).split(",")
+			shot_pos = Vector3(float(v[0]), float(v[1]), float(v[2]))
+		elif arg.begins_with("--yaw="):
+			shot_yaw = deg_to_rad(float(arg.get_slice("=", 1)))
+		elif arg.begins_with("--chapter="):
+			start_chapter = int(arg.get_slice("=", 1))
 		elif arg.begins_with("--wood="):
 			wood_override = float(arg.get_slice("=", 1))

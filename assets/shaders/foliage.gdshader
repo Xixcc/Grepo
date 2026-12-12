@@ -1,6 +1,12 @@
 shader_type spatial;
-// Leaves: gentle wind sway (stronger higher up) + soft light wrap so canopies look fuller.
+render_mode cull_disabled, diffuse_lambert_wrap;
+// Tree crowns. Two uses: alpha-tested leaf cards (use_tex) and the solid inner volume.
+// Wind sway grows with height, cards flutter a little, light shines through (BACKLIGHT).
+// air_health (global, 1 = clean air, 0 = toxic) turns the leaves dry and brown.
+global uniform float air_health;
 uniform vec4 albedo : source_color = vec4(0.3, 0.65, 0.3, 1.0);
+uniform sampler2D leaf_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform bool use_tex = false;
 uniform float sway = 0.06;
 uniform float height_ref = 4.0;
 
@@ -10,20 +16,28 @@ void vertex() {
 	float t = TIME * 1.3 + wp.x * 0.15 + wp.z * 0.12;
 	VERTEX.x += sin(t) * sway * h;
 	VERTEX.z += cos(t * 0.8) * sway * 0.7 * h;
+	if (use_tex) {
+		float f = sin(TIME * 4.0 + wp.x * 3.1 + wp.y * 2.3) * 0.025 * h;
+		VERTEX += NORMAL * f;
+	}
 }
 
 void fragment() {
-	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float n = fract(sin(dot(floor(wp * 1.7), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-	ALBEDO = albedo.rgb * (0.9 + 0.18 * n);
-	ROUGHNESS = 0.85;
-}
-
-void light() {
-	float ndl = dot(NORMAL, LIGHT);
-	// soft wrap lighting so canopies stay bright and readable, two gentle bands
-	float band = smoothstep(-0.35, 0.0, ndl) * 0.65 + smoothstep(0.35, 0.55, ndl) * 0.35;
-	DIFFUSE_LIGHT += band * ATTENUATION * LIGHT_COLOR / PI;
-	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
-	DIFFUSE_LIGHT += rim * 0.25 * LIGHT_COLOR * vec3(1.0, 1.0, 0.7) / PI;
+	vec3 c = albedo.rgb * COLOR.rgb;
+	if (use_tex) {
+		vec4 t = texture(leaf_tex, UV);
+		ALPHA = t.a;
+		ALPHA_SCISSOR_THRESHOLD = 0.5;
+		ALPHA_ANTIALIASING_EDGE = 0.3;
+		c *= mix(0.55, 1.2, t.r);
+	} else {
+		c *= 0.8;
+	}
+	float lum = dot(c, vec3(0.33));
+	vec3 dry = vec3(lum * 1.25, lum * 1.0, lum * 0.55);
+	c = mix(dry, c, clamp(air_health * 1.2, 0.0, 1.0));
+	ALBEDO = c;
+	ROUGHNESS = 0.75;
+	SPECULAR = 0.25;
+	BACKLIGHT = c * 0.55;
 }

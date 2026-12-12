@@ -7,10 +7,10 @@ signal closed
 
 const SECTIONS := {
 	"market": ["workers", "machines", "oxygen", "land"],
-	"house": ["tools", "body", "trade"],
+	"house": ["tools", "body", "trade", "nature"],
 }
-const ITEM_ORDER := ["iron_axe", "steel_axe", "sharpen", "boots", "lungs", "haggle",
-	"robot", "feeder", "cart", "bench", "sawmill", "potted_plant", "field"]
+const ITEM_ORDER := ["iron_axe", "steel_axe", "chainsaw", "sharpen", "boots", "lungs", "haggle", "seed_luck",
+	"robot", "robot_upgrade", "feeder", "cart", "bench", "sawmill", "potted_plant", "moss_tank", "sprinkler", "field"]
 
 var store := "market"
 var _rows := {}
@@ -54,11 +54,16 @@ func _ready() -> void:
 		var all := UI.button(tr("SELL_ALL"), func() -> void: Game.request_sell("all"))
 		list.add_child(all)
 	for section in SECTIONS[store]:
-		list.add_child(UI.label(tr("SHOP_BRANCH_" + section.to_upper()).to_upper(), 16, Color(0.8, 0.75, 0.65)))
+		var ids := []
 		for id in ITEM_ORDER:
 			var def := Game.item_def(id)
-			if def.get("store", "") == store and def.get("section", "") == section:
-				list.add_child(_make_row(id))
+			if def.get("store", "") == store and def.get("section", "") == section and Game.item_available(id):
+				ids.append(id)
+		if ids.is_empty():
+			continue
+		list.add_child(UI.label(tr("SHOP_BRANCH_" + section.to_upper()).to_upper(), 16, Color(0.8, 0.75, 0.65)))
+		for id in ids:
+			list.add_child(_make_row(id))
 	var close := UI.button(tr("SHOP_CLOSE"), func() -> void: closed.emit())
 	v.add_child(close)
 	Game.changed.connect(refresh)
@@ -119,8 +124,17 @@ func _stats(id: String) -> String:
 	var cur := tr("CURRENCY")
 	match id:
 		"robot":
-			var per_min := float(d["hits_per_sec"]) * 60.0 * Game.robot_wood_per_hit("medium")
-			return tr("STAT_ROBOT") % [Num.fmt(float(d["hits_per_sec"])), Num.fmt(per_min)]
+			var hps := Game.robot_hits_per_sec()
+			var per_min := hps * 60.0 * Game.robot_wood_per_hit("medium")
+			return tr("STAT_ROBOT") % [Num.fmt(hps), Num.fmt(per_min)]
+		"robot_upgrade":
+			return tr("STAT_ROBOT_UP") % [int(float(d["hits_mult_per_level"]) * 100), Num.fmt(Game.robot_hits_per_sec())]
+		"moss_tank":
+			return tr("STAT_MOSS") % Num.rate(float(d["oxygen_per_sec"]))
+		"sprinkler":
+			return tr("STAT_SPRINKLER") % [int(float(d["grow_speed_per_level"]) * 100), int(round(Game.grow_seconds()))]
+		"seed_luck":
+			return tr("STAT_SEED_LUCK") % [int(float(d["chance_per_level"]) * 100), int(round(Game.seed_chance() * 100))]
 		"feeder":
 			return tr("STAT_FEEDER") % Num.fmt(float(d["units_per_sec"]) * 60.0)
 		"cart":
@@ -135,7 +149,7 @@ func _stats(id: String) -> String:
 			return tr("STAT_PLANT") % Num.rate(float(d["oxygen_per_sec"]))
 		"field":
 			return tr("STAT_FIELD") % [int(d["trees"]), int(d["regrow_seconds"])]
-		"iron_axe", "steel_axe":
+		"iron_axe", "steel_axe", "chainsaw":
 			var t := Balance.tool_def(int(d["tier"]))
 			return tr("STAT_AXE") % [Num.fmt(float(t["damage"])), Num.fmt(float(t["wood_mult"]))]
 		"sharpen":

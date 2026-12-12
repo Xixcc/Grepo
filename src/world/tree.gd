@@ -2,8 +2,8 @@ class_name ChopTree
 extends StaticBody3D
 ## A choppable tree. Purely visual + collision: hit points and wood live in Game (host).
 
-const TRUNK := Color(0.47, 0.31, 0.19)
-const LEAF_COLORS := [Color(0.27, 0.62, 0.26), Color(0.33, 0.7, 0.3), Color(0.22, 0.55, 0.28), Color(0.42, 0.68, 0.25)]
+## Tree mix used when a level doesn't ask for something specific.
+const DEFAULT_STYLES := {"broad": 0.45, "pine": 0.35, "oak": 0.2}
 
 var tree_id := -1
 var kind := "medium"
@@ -17,12 +17,18 @@ var _shake_tween: Tween
 var _seed := 0
 var _stump: Node3D
 var _height_scale := 1.0
+var style := "broad"
+var _bark := TreeArt.TRUNK
+var _trunk_r := 0.3
 
 
-func setup(id: int, p_kind: String, rng: RandomNumberGenerator) -> void:
+func setup(id: int, p_kind: String, rng: RandomNumberGenerator, styles: Dictionary = {}) -> void:
 	tree_id = id
 	kind = p_kind
 	_seed = rng.randi()
+	style = TreeArt.random_style(rng, styles if not styles.is_empty() else DEFAULT_STYLES)
+	if kind == "sapling" and style == "pine":
+		style = "broad"
 	_height_scale = rng.randf_range(0.85, 1.15)
 	add_to_group("trees")
 	rotation.y = rng.randf() * TAU
@@ -35,38 +41,12 @@ func _build_visual() -> void:
 	height = float(Balance.get_value("trees.%s.height" % kind, 6.0)) * _height_scale
 	_pivot = Node3D.new()
 	add_child(_pivot)
-	Shapes.use("bark")
-	var trunk_r := 0.18 + height * 0.025
-	var trunk_h := height * 0.55
-	var bark := TRUNK.lightened(rng.randf_range(-0.05, 0.08))
-	Shapes.cyl(_pivot, trunk_r * 0.7, trunk_r, trunk_h, bark, Vector3(0, trunk_h / 2, 0), 9)
-	Shapes.cyl(_pivot, trunk_r, trunk_r * 1.5, 0.35, bark.darkened(0.08), Vector3(0, 0.17, 0), 9)  # root flare
-	Shapes.use("")
-	leaf_color = LEAF_COLORS[rng.randi() % LEAF_COLORS.size()]
-	if rng.randf() < 0.35:
-		# pine: stacked cones that sway
-		var tiers := 4
-		for i in tiers:
-			var r := height * (0.34 - i * 0.065)
-			var c := CylinderMesh.new()
-			c.top_radius = 0.0
-			c.bottom_radius = r
-			c.height = height * 0.32
-			c.radial_segments = 9
-			var mi := Shapes.mesh(_pivot, c, leaf_color, Vector3(0, trunk_h * 0.55 + i * height * 0.15 + c.height / 2, 0))
-			mi.material_override = Shapes.leaf_mat(leaf_color.darkened(0.12 - i * 0.04), height)
-	else:
-		# broadleaf: a fluffy crown of overlapping blobs, lighter on top
-		var top := trunk_h + height * 0.08
-		Shapes.leaf_ball(_pivot, height * 0.25, leaf_color, Vector3(0, top, 0), 0.85, height)
-		var blobs := 6 + rng.randi() % 3
-		for i in blobs:
-			var a := i * TAU / blobs + rng.randf_range(-0.3, 0.3)
-			var up := rng.randf_range(-0.25, 0.45)
-			var off := Vector3(cos(a) * 0.2, up * 0.6, sin(a) * 0.2) * height
-			var col := leaf_color.lightened(clampf(up, 0.0, 0.4) * 0.35).darkened(clampf(-up, 0.0, 0.3) * 0.4)
-			Shapes.leaf_ball(_pivot, height * rng.randf_range(0.13, 0.18), col, Vector3(0, top, 0) + off, 0.85, height)
-		Shapes.leaf_ball(_pivot, height * 0.16, leaf_color.lightened(0.15), Vector3(0, top + height * 0.2, 0), 0.8, height)
+	var info := TreeArt.build(_pivot, style, height, rng)
+	leaf_color = info["leaf_color"]
+	_bark = info["bark_color"]
+	_trunk_r = info["trunk_r"]
+	var trunk_r: float = info["trunk_r"]
+	var trunk_h: float = info["trunk_h"]
 	var cs := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
 	shape.radius = trunk_r + 0.15
@@ -102,8 +82,9 @@ func fell(dir: Vector3, instant := false) -> void:
 		if c is CollisionShape3D:
 			c.disabled = true
 	Shapes.use("bark")
-	_stump = Shapes.cyl(self, 0.28, 0.32, 0.35, TRUNK.darkened(0.1), Vector3(0, 0.17, 0), 7)
+	_stump = Shapes.cyl(self, _trunk_r * 1.05, _trunk_r * 1.3, 0.35, _bark.darkened(0.1), Vector3(0, 0.17, 0), 10)
 	Shapes.use("")
+	Shapes.cyl(_stump, _trunk_r, _trunk_r, 0.02, Color(0.85, 0.68, 0.45), Vector3(0, 0.18, 0), 10)
 	if instant:
 		_pivot.queue_free()
 		return
