@@ -1,0 +1,350 @@
+extends CanvasLayer
+## In-game HUD: oxygen (biggest element), health, wood, goal, crosshair info,
+## toasts, low-oxygen vignette, plus shop / pause / settings / chapter-complete overlays.
+
+const VIGNETTE_SHADER := """
+shader_type canvas_item;
+uniform float strength : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 tint : source_color = vec4(0.05, 0.04, 0.03, 1.0);
+void fragment() {
+	vec2 d = UV - vec2(0.5);
+	float v = smoothstep(0.25, 0.75, length(d) * (1.2 + strength * 0.6));
+	COLOR = vec4(tint.rgb, v * strength);
+}
+"""
+
+var player: Player
+var _oxy_bar: ProgressBar
+var _oxy_value: Label
+var _oxy_rate: Label
+var _oxy_tier: Label
+var _hp_bar: ProgressBar
+var _hp_label: Label
+var _wood: Label
+var _goal: Label
+var _goal_trees: Label
+var _look: Label
+var _toasts: VBoxContainer
+var _vignette: ColorRect
+var _vig_mat: ShaderMaterial
+var _damage_flash: ColorRect
+var _downed: Label
+var _hint: Label
+var _modal: Control
+var _modal_holder: CenterContainer
+var _dim: ColorRect
+var _shop: ShopPanel
+var _sprint_warned := false
+
+
+func _ready() -> void:
+	layer = 10
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UI.theme()
+	add_child(root)
+
+	_vignette = ColorRect.new()
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = VIGNETTE_SHADER
+	_vig_mat = ShaderMaterial.new()
+	_vig_mat.shader = sh
+	_vignette.material = _vig_mat
+	root.add_child(_vignette)
+
+	_damage_flash = ColorRect.new()
+	_damage_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_damage_flash.color = Color(0.9, 0.1, 0.05, 0.0)
+	_damage_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_damage_flash)
+
+	# --- oxygen + health, top-left
+	var oxy_panel := PanelContainer.new()
+	oxy_panel.position = Vector2(24, 24)
+	oxy_panel.custom_minimum_size = Vector2(420, 0)
+	root.add_child(oxy_panel)
+	var ov := VBoxContainer.new()
+	ov.add_theme_constant_override("separation", 6)
+	oxy_panel.add_child(ov)
+	var oh := HBoxContainer.new()
+	ov.add_child(oh)
+	oh.add_child(UI.label("O₂  " + tr("HUD_OXYGEN").to_upper(), 20, Color(0.75, 0.9, 1.0)))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	oh.add_child(sp)
+	_oxy_rate = UI.label("", 20)
+	oh.add_child(_oxy_rate)
+	var obar_row := HBoxContainer.new()
+	obar_row.add_theme_constant_override("separation", 12)
+	ov.add_child(obar_row)
+	_oxy_bar = UI.bar(Color(0.4, 0.8, 1.0), 30.0)
+	_oxy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_oxy_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	obar_row.add_child(_oxy_bar)
+	_oxy_value = UI.label("", 34)
+	_oxy_value.custom_minimum_size.x = 80
+	_oxy_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	obar_row.add_child(_oxy_value)
+	_oxy_tier = UI.label("", 18)
+	ov.add_child(_oxy_tier)
+	var hh := HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 10)
+	ov.add_child(hh)
+	hh.add_child(UI.label("♥", 20, UI.RED))
+	_hp_bar = UI.bar(UI.RED, 14.0)
+	_hp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hh.add_child(_hp_bar)
+	_hp_label = UI.label("", 16)
+	_hp_label.custom_minimum_size.x = 80
+	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hh.add_child(_hp_label)
+
+	# --- wood, top-right
+	var wood_panel := PanelContainer.new()
+	wood_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	wood_panel.position = Vector2(-24, 24)
+	wood_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	root.add_child(wood_panel)
+	var wv := VBoxContainer.new()
+	wood_panel.add_child(wv)
+	wv.add_child(UI.label(tr("HUD_WOOD").to_upper(), 16, Color(0.95, 0.8, 0.6)))
+	_wood = UI.label("0", 44, Color(1, 0.92, 0.6))
+	_wood.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	wv.add_child(_wood)
+
+	# --- goal, top-center
+	var goal_box := VBoxContainer.new()
+	goal_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	goal_box.position = Vector2(-330, 24)
+	goal_box.custom_minimum_size = Vector2(660, 0)
+	goal_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(goal_box)
+	_goal = UI.outlined(UI.label("", 20))
+	_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal_box.add_child(_goal)
+	_goal_trees = UI.outlined(UI.label("", 18, Color(0.85, 1.0, 0.8)))
+	_goal_trees.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	goal_box.add_child(_goal_trees)
+
+	# --- crosshair + look info
+	var cross := UI.outlined(UI.label("+", 28))
+	cross.set_anchors_preset(Control.PRESET_CENTER)
+	cross.position = Vector2(-8, -22)
+	root.add_child(cross)
+	_look = UI.outlined(UI.label("", 20))
+	_look.set_anchors_preset(Control.PRESET_CENTER)
+	_look.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_look.position = Vector2(-300, 34)
+	_look.custom_minimum_size = Vector2(600, 0)
+	root.add_child(_look)
+
+	# --- toasts, right side
+	_toasts = VBoxContainer.new()
+	_toasts.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	_toasts.position = Vector2(-444, -60)
+	_toasts.custom_minimum_size = Vector2(420, 0)
+	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_toasts)
+
+	# --- controls hint, bottom
+	_hint = UI.outlined(UI.label(tr("CONTROLS_HINT"), 18))
+	_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint.position = Vector2(-450, -48)
+	_hint.custom_minimum_size = Vector2(900, 0)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_hint)
+	var tw := create_tween()
+	tw.tween_interval(25.0)
+	tw.tween_property(_hint, "modulate:a", 0.0, 2.0)
+
+	# --- downed overlay
+	_downed = UI.outlined(UI.label("", 30, UI.CREAM), 8)
+	_downed.set_anchors_preset(Control.PRESET_CENTER)
+	_downed.position = Vector2(-400, -120)
+	_downed.custom_minimum_size = Vector2(800, 0)
+	_downed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_downed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root.add_child(_downed)
+
+	# --- modal layer (shop, pause, settings, chapter complete)
+	_dim = ColorRect.new()
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.color = Color(0, 0, 0, 0.45)
+	_dim.visible = false
+	root.add_child(_dim)
+	_modal_holder = CenterContainer.new()
+	_modal_holder.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_modal_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_modal_holder)
+
+	Platform.achievement_unlocked.connect(func(id: String) -> void:
+		toast("🏆 " + tr("ACH_UNLOCKED") % tr(Platform.ACHIEVEMENTS[id]), UI.AMBER))
+	Game.notify.connect(func(t: String) -> void: toast(t, Color(0.8, 0.8, 0.8)))
+	Game.goal_reached.connect(func() -> void: toast(tr("HUD_GOAL_DONE"), UI.GREEN))
+	Game.chapter_completed.connect(_show_chapter_complete)
+
+
+func bind(p: Player) -> void:
+	player = p
+	player.look_target_changed.connect(func(t: String) -> void: _look.text = t)
+
+
+func _process(_delta: float) -> void:
+	var o := Game.oxygen
+	_oxy_bar.value = o
+	_oxy_value.text = "%d%%" % int(round(o))
+	var rate := Game.oxygen_rate()
+	_oxy_rate.text = Num.rate(rate) + tr("HUD_PER_SEC")
+	_oxy_rate.add_theme_color_override("font_color", UI.GREEN if rate >= 0.0 else UI.RED)
+	var tier_col := Color(0.4, 0.8, 1.0) if o >= 60 else (UI.AMBER if o >= 30 else (Color(1.0, 0.5, 0.25) if o >= 10 else UI.RED))
+	UI.set_bar_color(_oxy_bar, tier_col)
+	_oxy_tier.text = tr(Game.tier_name_key())
+	_oxy_tier.add_theme_color_override("font_color", tier_col)
+	var me := Game.local_player()
+	_hp_bar.max_value = 100.0
+	_hp_bar.value = me["hp"]
+	_hp_label.text = "%d / %d" % [int(me["hp"]), int(Game.max_hp())]
+	_wood.text = Num.fmt(Game.wood)
+	if Game.goal_met():
+		_goal.text = tr("HUD_GOAL_DONE")
+		_goal.add_theme_color_override("font_color", UI.GREEN)
+	else:
+		_goal.text = tr("HUD_GOAL") % [Game.trees_goal(), int(Game.oxygen_goal())]
+		_goal.add_theme_color_override("font_color", UI.CREAM)
+	_goal_trees.text = tr("HUD_TREES_LEFT") % [mini(Game.trees_cut, Game.trees_goal()), Game.trees_goal()]
+	_vig_mat.set_shader_parameter("strength", clampf((30.0 - o) / 30.0, 0.0, 1.0) * 0.9)
+	if me["downed"]:
+		_downed.text = tr("HUD_DOWNED") % int(ceil(me["respawn"]))
+	else:
+		_downed.text = ""
+	if player and Input.is_action_pressed("sprint") and not Game.can_sprint() and player.input_enabled:
+		if not _sprint_warned:
+			_sprint_warned = true
+			toast(tr("HUD_NO_SPRINT"), UI.AMBER)
+	else:
+		_sprint_warned = false
+
+
+func toast(text: String, color := UI.CREAM) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.panel())
+	var l := UI.label(text, 18, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	p.add_child(l)
+	_toasts.add_child(p)
+	var tw := create_tween()
+	p.modulate.a = 0.0
+	tw.tween_property(p, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(3.5)
+	tw.tween_property(p, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(p.queue_free)
+
+
+func flash_damage() -> void:
+	_damage_flash.color.a = 0.45
+	create_tween().tween_property(_damage_flash, "color:a", 0.0, 0.6)
+
+
+# ------------------------------------------------------------- modals
+
+func _open_modal(c: Control) -> void:
+	_close_modal()
+	_modal = c
+	_dim.visible = true
+	_modal_holder.add_child(c)
+	if player:
+		player.set_input_enabled(false)
+
+
+func _close_modal() -> void:
+	if _modal:
+		_modal.queue_free()
+		_modal = null
+	_dim.visible = false
+	get_tree().paused = false
+	if player and not Game.completed:
+		player.set_input_enabled(true)
+
+
+func open_shop() -> void:
+	_shop = ShopPanel.new()
+	_shop.closed.connect(_close_modal)
+	_open_modal(_shop)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and _modal == null and not Game.completed:
+		get_viewport().set_input_as_handled()
+		_open_pause()
+
+
+func _open_pause() -> void:
+	var p := PanelContainer.new()
+	p.process_mode = Node.PROCESS_MODE_ALWAYS
+	p.custom_minimum_size = Vector2(380, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	p.add_child(v)
+	v.add_child(UI.label(tr("MENU_PAUSED"), 34, UI.AMBER))
+	var resume := UI.button(tr("MENU_RESUME"), _close_modal)
+	v.add_child(resume)
+	v.add_child(UI.button(tr("MENU_SETTINGS"), _open_settings))
+	v.add_child(UI.button(tr("MENU_MAIN"), _to_menu))
+	v.add_child(UI.button(tr("MENU_QUIT"), func() -> void:
+		Game.save_now()
+		get_tree().quit()))
+	var esc := _EscCloser.new()
+	esc.on_close = _close_modal
+	p.add_child(esc)
+	_open_modal(p)
+	get_tree().paused = not Net.is_online()
+	resume.grab_focus.call_deferred()
+
+
+func _open_settings() -> void:
+	var s := SettingsPanel.new()
+	s.process_mode = Node.PROCESS_MODE_ALWAYS
+	s.closed.connect(_open_pause)
+	_open_modal(s)
+	get_tree().paused = not Net.is_online()
+
+
+func _to_menu() -> void:
+	Game.save_now()
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+func _show_chapter_complete() -> void:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(620, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	p.add_child(v)
+	v.add_child(UI.label(tr("CHAPTER_DONE_TITLE"), 40, UI.GREEN))
+	var body := UI.label(tr("CHAPTER_DONE_BODY") % [Num.time(Game.elapsed), Game.trees_cut, int(Game.min_oxygen)], 20)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(body)
+	var b := UI.button(tr("MENU_MAIN"), _to_menu)
+	v.add_child(b)
+	_open_modal(p)
+	Music.play("lobby")
+	b.grab_focus.call_deferred()
+
+
+class _EscCloser:
+	extends Node
+	var on_close: Callable
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if event.is_action_pressed("pause"):
+			get_viewport().set_input_as_handled()
+			on_close.call()

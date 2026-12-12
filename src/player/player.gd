@@ -1,0 +1,180 @@
+class_name Player
+extends CharacterBody3D
+## First-person player: movement, look, axe swing, interaction.
+## Sends chop / interact requests to Game; never changes the economy itself.
+
+signal look_target_changed(text: String)
+signal interacted(target: Node)
+
+const WALK_SPEED := 4.6
+const SPRINT_SPEED := 7.4
+const JUMP_VELOCITY := 4.8
+const GAMEPAD_LOOK := 2.6
+const REACH := 3.2
+
+var gravity: float = ProjectSetting_gravity()
+var input_enabled := true
+var spawn_point := Vector3.ZERO
+
+var _camera: Camera3D
+var _ray: RayCast3D
+var _axe: Node3D
+var _axe_rest := Transform3D()
+var _swing_cd := 0.0
+var _bob_t := 0.0
+var _last_hint := ""
+var _was_downed := false
+var _stone_head: MeshInstance3D
+var _iron_head: MeshInstance3D
+
+
+static func ProjectSetting_gravity() -> float:
+	return float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+
+
+func _ready() -> void:
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.75
+	cs.shape = cap
+	cs.position.y = 0.875
+	add_child(cs)
+	_camera = Camera3D.new()
+	_camera.position.y = 1.6
+	_camera.fov = Settings.fov
+	_camera.current = true
+	add_child(_camera)
+	_ray = RayCast3D.new()
+	_ray.target_position = Vector3(0, 0, -REACH)
+	_ray.add_exception(self)
+	_camera.add_child(_ray)
+	_build_axe()
+	Settings.changed.connect(func() -> void: _camera.fov = Settings.fov)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _build_axe() -> void:
+	_axe = Node3D.new()
+	_camera.add_child(_axe)
+	_axe_rest = Transform3D(Basis.from_euler(Vector3(-0.15, -1.2, 0.3)).scaled(Vector3.ONE * 0.75), Vector3(0.4, -0.5, -0.6))
+	_axe.transform = _axe_rest
+	Shapes.box(_axe, Vector3(0.05, 0.62, 0.05), Color(0.55, 0.36, 0.2), Vector3(0, 0.12, 0))
+	_stone_head = Shapes.box(_axe, Vector3(0.07, 0.16, 0.22), Color(0.55, 0.55, 0.52), Vector3(0, 0.38, -0.09))
+	_iron_head = Shapes.box(_axe, Vector3(0.05, 0.2, 0.26), Color(0.78, 0.8, 0.85), Vector3(0, 0.38, -0.11))
+	for m in [_stone_head, _iron_head]:
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_update_axe_look()
+
+
+func _update_axe_look() -> void:
+	var iron: bool = Game.tool_tier.get(Net.local_id(), 0) >= 1
+	_iron_head.visible = iron
+	_stone_head.visible = not iron
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not input_enabled:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var s := Settings.mouse_sensitivity * 0.01
+		rotate_y(-event.relative.x * s)
+		_camera.rotate_x(-event.relative.y * s)
+		_camera.rotation.x = clampf(_camera.rotation.x, -1.45, 1.45)
+	if event.is_action_pressed("interact"):
+		_try_interact()
+	if event.is_action_pressed("dev_speed"):
+		Game.dev_toggle_speed()
+
+
+func _physics_process(delta: float) -> void:
+	var me := Game.local_player()
+	var downed: bool = me.get("downed", false)
+	if downed != _was_downed:
+		_on_downed_changed(downed)
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	var can_move := input_enabled and not downed
+	var dir := Vector3.ZERO
+	if can_move:
+		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		if look.length() > 0.0:
+			rotate_y(-look.x * GAMEPAD_LOOK * delta)
+			_camera.rotate_x(-look.y * GAMEPAD_LOOK * delta)
+			_camera.rotation.x = clampf(_camera.rotation.x, -1.45, 1.45)
+		var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		dir = (transform.basis * Vector3(move.x, 0, move.y))
+		if Input.is_action_just_pressed("jump") and is_on_floor():
+			velocity.y = JUMP_VELOCITY
+	var sprinting := can_move and Input.is_action_pressed("sprint") and Game.can_sprint()
+	var speed := SPRINT_SPEED if sprinting else WALK_SPEED
+	velocity.x = move_toward(velocity.x, dir.x * speed, speed * delta * 10.0)
+	velocity.z = move_toward(velocity.z, dir.z * speed, speed * delta * 10.0)
+	move_and_slide()
+	if global_position.y < -20.0:
+		global_position = spawn_point
+	# head bob + axe sway
+	var horiz := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and horiz > 0.5:
+		_bob_t += delta * horiz * 1.8
+	_camera.position.y = 1.6 + sin(_bob_t) * 0.035 if not downed else lerpf(_camera.position.y, 0.4, delta * 3.0)
+	_swing_cd -= delta
+	if can_move and Input.is_action_pressed("chop") and _swing_cd <= 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_swing()
+	_update_hint()
+
+
+func _on_downed_changed(downed: bool) -> void:
+	_was_downed = downed
+	if downed:
+		_camera.rotation.z = 0.5
+	else:
+		_camera.rotation.z = 0.0
+		global_position = spawn_point
+		velocity = Vector3.ZERO
+
+
+func _swing() -> void:
+	var t := Game.swing_time(Net.local_id())
+	_swing_cd = t
+	_update_axe_look()
+	var tw := create_tween()
+	var raised := Transform3D(Basis.from_euler(Vector3(-0.6, -0.2, 0.45)).scaled(Vector3.ONE * 0.75), Vector3(0.38, -0.3, -0.5))
+	var struck := Transform3D(Basis.from_euler(Vector3(1.1, -0.1, 0.1)).scaled(Vector3.ONE * 0.75), Vector3(0.15, -0.55, -0.75))
+	tw.tween_property(_axe, "transform", raised, t * 0.35).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_axe, "transform", struck, t * 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(_apply_hit)
+	tw.tween_property(_axe, "transform", _axe_rest, t * 0.4).set_trans(Tween.TRANS_SINE)
+
+
+func _apply_hit() -> void:
+	_ray.force_raycast_update()
+	var col := _ray.get_collider()
+	if col is ChopTree:
+		Game.request_hit(col.tree_id, global_position)
+		Music.sfx_at("chop", _ray.get_collision_point(), get_parent(), 0.0, randf_range(0.9, 1.1))
+
+
+func _try_interact() -> void:
+	var col := _ray.get_collider()
+	if col is Interactable:
+		col.interact(self)
+		interacted.emit(col)
+
+
+func _update_hint() -> void:
+	var col := _ray.get_collider()
+	var text := ""
+	if col is ChopTree:
+		var per_hit := Game.wood_per_hit(Net.local_id(), col.kind)
+		text = tr("TREE_INFO") % [col.display_name(), Num.fmt(per_hit)] + "\n" + tr("HINT_CHOP")
+	elif col is Interactable:
+		text = col.hint()
+	if text != _last_hint:
+		_last_hint = text
+		look_target_changed.emit(text)
+
+
+func set_input_enabled(on: bool) -> void:
+	input_enabled = on
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE

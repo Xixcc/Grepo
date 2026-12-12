@@ -1,0 +1,78 @@
+key	tr	en
+GAME_TITLE	Oksijen	Oxygen
+GAME_TAGLINE	Ağaç kes. Nefes al. İkisini birden yapmaya çalış.	Chop trees. Breathe. Try to do both.
+MENU_NEW	Yeni oyun	New game
+MENU_CONTINUE	Devam et	Continue
+MENU_COOP	Co-op (yakında)	Co-op (coming soon)
+MENU_SETTINGS	Ayarlar	Settings
+MENU_QUIT	Çıkış	Quit
+MENU_RESUME	Oyuna dön	Resume
+MENU_MAIN	Ana menü	Main menu
+MENU_BACK	Geri	Back
+MENU_PAUSED	Duraklatıldı	Paused
+SET_LANGUAGE	Dil	Language
+SET_SENS	Fare hassasiyeti	Mouse sensitivity
+SET_FOV	Görüş alanı	Field of view
+SET_VOLUME	Ses	Volume
+SET_MUSIC	Müzik	Music
+SET_FULLSCREEN	Tam ekran	Fullscreen
+SET_NUMBERS	Büyük sayı biçimi	Big number format
+NUM_SHORT	Kısa (1,2 B)	Short (1.2K)
+NUM_FULL	Tam (1.200)	Full (1200)
+HUD_OXYGEN	Oksijen	Oxygen
+HUD_PER_SEC	/sn	/s
+HUD_WOOD	Odun	Wood
+HUD_HP	Can	Health
+HUD_TREES_LEFT	Ağaç: %d / %d kesildi	Trees: %d / %d cut
+HUD_GOAL	Hedef: bahçeyi temizle (%d ağaç) ve oksijeni %d üstünde tut	Goal: clear the garden (%d trees) and keep oxygen above %d
+HUD_GOAL_DONE	Bölüm hedefi tamam! Kapıdan geç.	Chapter goal met! Walk through the gate.
+HUD_SAVED	Kaydedildi	Saved
+HUD_DOWNED	Bayıldın... Oksijen tüpüyle uyanıyorsun (%d)	You passed out... waking up with an oxygen tank (%d)
+HUD_TEAM_WIPE	Herkes bayıldı. Otomatik fidanlar oksijeni %d'ye çıkardı.	Everyone passed out. Emergency saplings raised oxygen to %d.
+HUD_NO_SPRINT	Koşamıyorsun: hava çok ağır	Can't sprint: the air is too heavy
+HINT_CHOP	[Sol tık] Kes	[Left click] Chop
+HINT_SHOP	[E] Tezgâhı aç	[E] Open counter
+HINT_GATE	[E] Bölümü bitir	[E] Finish chapter
+HINT_GATE_LOCKED	Kapı kilitli: önce hedefi tamamla	Gate locked: finish the goal first
+TIER_CLEAN	Temiz hava	Clean air
+TIER_HAZY	Puslu	Hazy
+TIER_STIFLING	Boğucu	Stifling
+TIER_TOXIC	Zehirli	Toxic
+TREE_SMALL	Genç ağaç	Young tree
+TREE_MEDIUM	Ağaç	Tree
+TREE_BIG	Yaşlı ağaç	Old tree
+TREE_INFO	%s · vuruş başına %s odun	%s · %s wood per hit
+SHOP_TITLE	Tezgâh	Counter
+SHOP_CLOSE	Kapat [E]	Close [E]
+SHOP_BRANCH_TOOLS	Aletler	Tools
+SHOP_BRANCH_WORKERS	İşçiler	Workers
+SHOP_BRANCH_OXYGEN	Oksijen	Oxygen
+SHOP_BUY	Al	Buy
+SHOP_OWNED	Sende var	Owned
+SHOP_MAXED	En üst seviye	Maxed
+SHOP_FREE	Ücretsiz	Free
+SHOP_LOCKED_AIR	Hava çok kötü: makine alınamaz	Air too bad: no machines
+SHOP_OXY_EFFECT	Oksijen etkisi: %s/sn	Oxygen effect: %s/s
+SHOP_LEVEL	Seviye %d / %d	Level %d / %d
+SHOP_COUNT	Adet: %d	Count: %d
+ITEM_IRON_AXE	Demir balta	Iron axe
+ITEM_IRON_AXE_DESC	Vuruş ×2 hasar ve ×2,5 odun. Daha hızlı savrulur.	Hits for ×2 damage and ×2.5 wood. Swings faster.
+ITEM_SHARPEN	Bileme	Sharpening
+ITEM_SHARPEN_DESC	Her seviye +%20 odun.	Each level gives +20% wood.
+ITEM_ROBOT	Robot işçi	Robot worker
+ITEM_ROBOT_DESC	En yakın ağacı kendi keser. Biraz oksijen yakar.	Chops the nearest tree by itself. Burns a little oxygen.
+ITEM_PLANT	Saksı bitkisi	Potted plant
+ITEM_PLANT_DESC	Bahçeye oksijen üretir.	Produces oxygen for the garden.
+CHAPTER1_NAME	Bölüm 1: Ev çevresi	Chapter 1: Home garden
+CHAPTER_DONE_TITLE	Bölüm 1 tamamlandı!	Chapter 1 complete!
+CHAPTER_DONE_BODY	Süre: %s · Kesilen ağaç: %d · En düşük oksijen: %d. Mahalle parkı yakında açılıyor.	Time: %s · Trees cut: %d · Lowest oxygen: %d. The neighbourhood park opens soon.
+ACH_UNLOCKED	Başarım açıldı: %s	Achievement unlocked: %s
+ACH_FIRST_TREE	İlk kıymık	First splinter
+ACH_IRON_AXE	Demir çağı	Iron age
+ACH_FIRST_ROBOT	Yardımcı eller	Helping hands
+ACH_GREEN_THUMB	Yeşil parmak	Green thumb
+ACH_CHAPTER1	Bahçe temiz	Garden cleared
+ACH_CLEAN_AIR	Derin nefes	Deep breath
+ACH_PASSED_OUT	Biraz fazla kestik	Cut a bit too much
+CONTROLS_HINT	WASD yürü · Shift koş · Boşluk zıpla · Sol tık kes · E etkileşim · Esc menü	WASD move · Shift sprint · Space jump · Left click chop · E interact · Esc menu
+GATE_LABEL	→ Mahalle parkı	→ Neighbourhood park
