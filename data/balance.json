@@ -1,114 +1,550 @@
 {
   "_comment": "Tüm denge değerleri burada. Oyun kuralları motordan bağımsız tutulur. All balance values live here.",
   "price_growth": 1.15,
-
   "oxygen": {
     "start": 70.0,
     "per_tree": 0.025,
     "per_player_breath": 0.75,
     "tiers": [
-      { "id": "clean",   "min": 60.0, "max_hp": 100.0, "chop_mult": 1.0,  "move_mult": 1.0,  "sprint": true,  "damage_per_sec": 0.0, "regen_above": 80.0 },
-      { "id": "hazy",    "min": 30.0, "max_hp": 75.0,  "chop_mult": 0.75, "move_mult": 0.8,  "sprint": true,  "damage_per_sec": 0.0 },
-      { "id": "stifling","min": 10.0, "max_hp": 50.0,  "chop_mult": 0.5,  "move_mult": 0.6,  "sprint": false, "damage_per_sec": 0.0, "blocks_machines": true },
-      { "id": "toxic",   "min": 0.0,  "max_hp": 25.0,  "chop_mult": 0.5,  "move_mult": 0.45, "sprint": false, "damage_per_sec": 3.0, "blocks_machines": true }
+      {
+        "id": "clean",
+        "min": 60.0,
+        "max_hp": 100.0,
+        "chop_mult": 1.0,
+        "move_mult": 1.0,
+        "sprint": true,
+        "damage_per_sec": 0.0,
+        "regen_above": 80.0
+      },
+      {
+        "id": "hazy",
+        "min": 30.0,
+        "max_hp": 75.0,
+        "chop_mult": 0.75,
+        "move_mult": 0.8,
+        "sprint": true,
+        "damage_per_sec": 0.0
+      },
+      {
+        "id": "stifling",
+        "min": 10.0,
+        "max_hp": 50.0,
+        "chop_mult": 0.5,
+        "move_mult": 0.6,
+        "sprint": false,
+        "damage_per_sec": 0.0,
+        "blocks_machines": true
+      },
+      {
+        "id": "toxic",
+        "min": 0.0,
+        "max_hp": 25.0,
+        "chop_mult": 0.5,
+        "move_mult": 0.45,
+        "sprint": false,
+        "damage_per_sec": 3.0,
+        "blocks_machines": true
+      }
     ],
     "hp_regen_per_sec": 4.0,
     "team_wipe_reset_to": 20.0,
     "respawn_seconds": 5.0
   },
-
   "player_scaling": {
-    "1": { "goal": 1.0, "price": 1.0, "breath": 1.0, "oxygen_device_discount": 0.2, "free_robot": true },
-    "2": { "goal": 1.6, "price": 1.3, "breath": 2.0, "oxygen_device_discount": 0.0, "free_robot": false },
-    "3": { "goal": 2.2, "price": 1.6, "breath": 3.0, "oxygen_device_discount": 0.0, "free_robot": false },
-    "4": { "goal": 2.8, "price": 1.9, "breath": 4.0, "oxygen_device_discount": 0.0, "free_robot": false }
+    "1": {
+      "goal": 1.0,
+      "price": 1.0,
+      "breath": 1.0,
+      "oxygen_device_discount": 0.2,
+      "free_robot": true
+    },
+    "2": {
+      "goal": 1.6,
+      "price": 1.3,
+      "breath": 2.0,
+      "oxygen_device_discount": 0.0,
+      "free_robot": false
+    },
+    "3": {
+      "goal": 2.2,
+      "price": 1.6,
+      "breath": 3.0,
+      "oxygen_device_discount": 0.0,
+      "free_robot": false
+    },
+    "4": {
+      "goal": 2.8,
+      "price": 1.9,
+      "breath": 4.0,
+      "oxygen_device_discount": 0.0,
+      "free_robot": false
+    }
   },
-
   "trees": {
-    "small":  { "hp": 4.0,  "wood_per_hit": 1.0, "fell_bonus": 4.0,  "oxygen_weight": 0.8, "height": 4.5 },
-    "medium": { "hp": 7.0,  "wood_per_hit": 2.0, "fell_bonus": 10.0, "oxygen_weight": 1.0, "height": 6.0 },
-    "big":    { "hp": 12.0, "wood_per_hit": 3.0, "fell_bonus": 25.0, "oxygen_weight": 1.5, "height": 8.0 },
-    "sapling":{ "hp": 3.0,  "wood_per_hit": 1.5, "fell_bonus": 6.0,  "oxygen_weight": 0.6, "height": 3.6 }
+    "small": {
+      "hp": 6.0,
+      "wood_per_hit": 1.0,
+      "fell_bonus": 4.0,
+      "oxygen_weight": 0.8,
+      "height": 4.5
+    },
+    "medium": {
+      "hp": 10.0,
+      "wood_per_hit": 1.5,
+      "fell_bonus": 10.0,
+      "oxygen_weight": 1.0,
+      "height": 6.0
+    },
+    "big": {
+      "hp": 16.0,
+      "wood_per_hit": 2.0,
+      "fell_bonus": 25.0,
+      "oxygen_weight": 1.5,
+      "height": 8.0
+    },
+    "farm": {
+      "hp": 6.0,
+      "wood_per_hit": 1.0,
+      "fell_bonus": 5.0,
+      "oxygen_weight": 0.5,
+      "height": 4.2
+    },
+    "sapling": {
+      "hp": 3.0,
+      "wood_per_hit": 1.0,
+      "fell_bonus": 4.0,
+      "oxygen_weight": 0.6,
+      "height": 3.6
+    }
   },
-
   "products": {
-    "wood":       { "price": 1.0 },
-    "plank":      { "price": 3.0 },
-    "fine_plank": { "price": 7.0 }
+    "wood": {
+      "price": 1.0
+    },
+    "plank": {
+      "price": 3.0
+    },
+    "fine_plank": {
+      "price": 7.0
+    }
   },
-
   "tools": [
-    { "id": "stone_axe", "price": 0.0,   "damage": 1.0, "wood_mult": 1.0, "swing_time": 0.55 },
-    { "id": "iron_axe",  "price": 120.0, "damage": 2.0, "wood_mult": 2.0, "swing_time": 0.45 },
-    { "id": "steel_axe", "price": 900.0, "damage": 3.0, "wood_mult": 3.5, "swing_time": 0.38 },
-    { "id": "chainsaw",  "price": 6000.0, "damage": 5.0, "wood_mult": 6.0, "swing_time": 0.3 }
+    {
+      "id": "stone_axe",
+      "price": 0.0,
+      "damage": 1.0,
+      "wood_mult": 1.0,
+      "swing_time": 0.55
+    },
+    {
+      "id": "iron_axe",
+      "price": 150.0,
+      "damage": 2.0,
+      "wood_mult": 1.4,
+      "swing_time": 0.45
+    },
+    {
+      "id": "steel_axe",
+      "price": 1100.0,
+      "damage": 3.5,
+      "wood_mult": 2.0,
+      "swing_time": 0.38
+    },
+    {
+      "id": "chainsaw",
+      "price": 9000.0,
+      "damage": 7.0,
+      "wood_mult": 3.0,
+      "swing_time": 0.3
+    }
   ],
-
   "_items_comment": "store = market (otomasyon, pazar) veya house (kişisel geliştirmeler, ev). Fiyatlar para cinsinden.",
   "items": {
-    "iron_axe":     { "store": "house",  "section": "tools",      "kind": "tool", "tier": 1 },
-    "steel_axe":    { "store": "house",  "section": "tools",      "kind": "tool", "tier": 2, "requires_tier": 1 },
-    "sharpen":      { "store": "house",  "section": "tools",      "base_price": 20.0, "max": 8, "wood_mult_per_level": 0.2 },
-    "boots":        { "store": "house",  "section": "body",       "base_price": 40.0, "max": 5, "speed_per_level": 0.08 },
-    "lungs":        { "store": "house",  "section": "body",       "base_price": 60.0, "max": 4, "penalty_cut_per_level": 0.2 },
-    "haggle":       { "store": "house",  "section": "trade",      "base_price": 80.0, "max": 5, "sell_bonus_per_level": 0.1 },
-    "chainsaw":     { "store": "house",  "section": "tools",      "kind": "tool", "tier": 3, "requires_tier": 2, "from_chapter": 2 },
-    "seed_luck":    { "store": "house",  "section": "nature",     "base_price": 300.0, "max": 5, "chance_per_level": 0.1, "from_chapter": 2 },
-
-    "robot":        { "store": "market", "section": "workers",    "base_price": 40.0,  "max": 6, "hits_per_sec": 0.5, "oxygen_cost": 0.2 },
-    "feeder":       { "store": "market", "section": "workers",    "base_price": 150.0, "max": 3, "units_per_sec": 1.0, "oxygen_cost": 0.03 },
-    "cart":         { "store": "market", "section": "workers",    "base_price": 220.0, "max": 1, "interval": 20.0, "price_cut": 0.1 },
-    "robot_upgrade":{ "store": "market", "section": "workers",    "base_price": 800.0, "max": 5, "hits_mult_per_level": 0.5, "from_chapter": 2 },
-    "bench":        { "store": "market", "section": "machines",   "base_price": 60.0,  "max": 3, "output": "plank", "seconds_per_unit": 1.5, "oxygen_cost": 0.05, "capacity": 200 },
-    "sawmill":      { "store": "market", "section": "machines",   "base_price": 500.0, "max": 2, "output": "fine_plank", "seconds_per_unit": 0.7, "oxygen_cost": 0.15, "capacity": 400 },
-    "potted_plant": { "store": "market", "section": "oxygen",     "base_price": 25.0,  "max": 12, "oxygen_per_sec": 0.18 },
-    "moss_tank":    { "store": "market", "section": "oxygen",     "base_price": 600.0, "max": 8, "oxygen_per_sec": 0.45, "from_chapter": 2 },
-    "sprinkler":    { "store": "market", "section": "land",       "base_price": 400.0, "max": 4, "grow_speed_per_level": 0.35, "from_chapter": 2 },
-    "field":        { "store": "market", "section": "land",       "prices": [150.0, 400.0, 900.0], "max": 3, "trees": 6, "regrow_seconds": 40.0, "only_chapter": 1 }
+    "iron_axe": {
+      "store": "house",
+      "section": "tools",
+      "kind": "tool",
+      "tier": 1
+    },
+    "steel_axe": {
+      "store": "house",
+      "section": "tools",
+      "kind": "tool",
+      "tier": 2,
+      "requires_tier": 1
+    },
+    "sharpen": {
+      "store": "house",
+      "section": "tools",
+      "base_price": 20.0,
+      "max": 8,
+      "wood_mult_per_level": 0.2
+    },
+    "boots": {
+      "store": "house",
+      "section": "body",
+      "base_price": 40.0,
+      "max": 5,
+      "speed_per_level": 0.08
+    },
+    "lungs": {
+      "store": "house",
+      "section": "body",
+      "base_price": 60.0,
+      "max": 4,
+      "penalty_cut_per_level": 0.2
+    },
+    "haggle": {
+      "store": "house",
+      "section": "trade",
+      "base_price": 80.0,
+      "max": 5,
+      "sell_bonus_per_level": 0.1
+    },
+    "chainsaw": {
+      "store": "house",
+      "section": "tools",
+      "kind": "tool",
+      "tier": 3,
+      "requires_tier": 2,
+      "from_chapter": 2
+    },
+    "seed_luck": {
+      "store": "house",
+      "section": "nature",
+      "base_price": 300.0,
+      "max": 5,
+      "chance_per_level": 0.1,
+      "from_chapter": 2
+    },
+    "robot": {
+      "store": "market",
+      "section": "workers",
+      "base_price": 50.0,
+      "max": 6,
+      "max_from_chapter": {
+        "2": 12
+      },
+      "hits_per_sec": 0.35,
+      "wood_mult": 0.6,
+      "oxygen_cost": 0.2
+    },
+    "feeder": {
+      "store": "market",
+      "section": "workers",
+      "base_price": 150.0,
+      "max": 3,
+      "units_per_sec": 1.0,
+      "oxygen_cost": 0.03
+    },
+    "cart": {
+      "store": "market",
+      "section": "workers",
+      "base_price": 220.0,
+      "max": 1,
+      "interval": 20.0,
+      "price_cut": 0.1
+    },
+    "robot_upgrade": {
+      "store": "market",
+      "section": "workers",
+      "base_price": 900.0,
+      "max": 5,
+      "hits_mult_per_level": 0.5,
+      "from_chapter": 2
+    },
+    "bench": {
+      "store": "market",
+      "section": "machines",
+      "base_price": 60.0,
+      "max": 3,
+      "output": "plank",
+      "seconds_per_unit": 1.5,
+      "oxygen_cost": 0.05,
+      "capacity": 200
+    },
+    "sawmill": {
+      "store": "market",
+      "section": "machines",
+      "base_price": 500.0,
+      "max": 2,
+      "output": "fine_plank",
+      "seconds_per_unit": 0.7,
+      "oxygen_cost": 0.15,
+      "capacity": 400
+    },
+    "potted_plant": {
+      "store": "market",
+      "section": "oxygen",
+      "base_price": 25.0,
+      "max": 12,
+      "oxygen_per_sec": 0.18
+    },
+    "moss_tank": {
+      "store": "market",
+      "section": "oxygen",
+      "base_price": 600.0,
+      "max": 8,
+      "oxygen_per_sec": 0.45,
+      "from_chapter": 2
+    },
+    "sprinkler": {
+      "store": "market",
+      "section": "oxygen",
+      "base_price": 400.0,
+      "max": 4,
+      "grow_speed_per_level": 0.35,
+      "from_chapter": 2
+    },
+    "tree_farm": {
+      "store": "market",
+      "section": "farm",
+      "base_price": 300.0,
+      "max": 1,
+      "trees": 8,
+      "regrow_seconds": 30.0
+    },
+    "farm_plot": {
+      "store": "market",
+      "section": "farm",
+      "prices": [
+        600.0,
+        2000.0,
+        6000.0
+      ],
+      "max": 3,
+      "trees": 8,
+      "requires": "tree_farm"
+    },
+    "fertilizer": {
+      "store": "market",
+      "section": "farm",
+      "base_price": 700.0,
+      "max": 5,
+      "regrow_speed_per_level": 0.3,
+      "from_chapter": 2
+    }
   },
-
   "chapters": {
-    "1": { "id": "home_garden", "trees_to_clear": 24, "min_oxygen": 50.0 },
-    "2": { "id": "park", "plant": 12, "wood": 4000, "min_oxygen": 50.0, "wood_mult": 4.0, "hp_mult": 2.0,
-           "seed_chance": 0.4, "plot_grow_seconds": 45.0, "plant_oxygen": 0.06 }
+    "1": {
+      "id": "home_garden",
+      "min_oxygen": 50.0
+    },
+    "2": {
+      "id": "park",
+      "gate_price": 3000.0,
+      "plant": 12,
+      "wood": 4000,
+      "min_oxygen": 50.0,
+      "wood_mult": 4.0,
+      "hp_mult": 2.0,
+      "seed_chance": 0.4,
+      "plot_grow_seconds": 45.0,
+      "plant_oxygen": 0.06
+    }
   },
-
   "quests": {
     "1": [
-      { "id": "first_tree",  "type": "trees_cut",     "target": 1,   "reward": 5 },
-      { "id": "sell_20",     "type": "money_earned",  "target": 20,  "reward": 10 },
-      { "id": "robot_1",     "type": "robot",         "target": 1,   "reward": 15 },
-      { "id": "bench_1",     "type": "bench",         "target": 1,   "reward": 20 },
-      { "id": "planks_20",   "type": "made_plank",    "target": 20,  "reward": 25 },
-      { "id": "plant_1",     "type": "potted_plant",  "target": 1,   "reward": 15 },
-      { "id": "sharpen_2",   "type": "sharpen",       "target": 2,   "reward": 30 },
-      { "id": "trees_8",     "type": "trees_cut",     "target": 8,   "reward": 40, "scales": true },
-      { "id": "iron_axe",    "type": "tool",          "target": 1,   "reward": 50 },
-      { "id": "field_1",     "type": "field",         "target": 1,   "reward": 60 },
-      { "id": "feeder_1",    "type": "feeder",        "target": 1,   "reward": 60 },
-      { "id": "air_80",      "type": "oxygen",        "target": 80,  "reward": 80 },
-      { "id": "money_1000",  "type": "money_earned",  "target": 1000,"reward": 120 },
-      { "id": "trees_16",    "type": "trees_cut",     "target": 16,  "reward": 120, "scales": true },
-      { "id": "sawmill_1",   "type": "sawmill",       "target": 1,   "reward": 150 },
-      { "id": "goal",        "type": "goal",          "target": 1,   "reward": 0 }
+      {
+        "id": "first_tree",
+        "type": "trees_cut",
+        "target": 1,
+        "reward": 5
+      },
+      {
+        "id": "sell_20",
+        "type": "money_earned",
+        "target": 20,
+        "reward": 10
+      },
+      {
+        "id": "robot_1",
+        "type": "robot",
+        "target": 1,
+        "reward": 15
+      },
+      {
+        "id": "bench_1",
+        "type": "bench",
+        "target": 1,
+        "reward": 20
+      },
+      {
+        "id": "planks_20",
+        "type": "made_plank",
+        "target": 20,
+        "reward": 25
+      },
+      {
+        "id": "plant_1",
+        "type": "potted_plant",
+        "target": 1,
+        "reward": 15
+      },
+      {
+        "id": "sharpen_2",
+        "type": "sharpen",
+        "target": 2,
+        "reward": 30
+      },
+      {
+        "id": "trees_8",
+        "type": "trees_cut",
+        "target": 8,
+        "reward": 40,
+        "scales": true
+      },
+      {
+        "id": "iron_axe",
+        "type": "tool",
+        "target": 1,
+        "reward": 50
+      },
+      {
+        "id": "farm_1",
+        "type": "tree_farm",
+        "target": 1,
+        "reward": 60
+      },
+      {
+        "id": "farm_bot",
+        "type": "farm_workers",
+        "target": 1,
+        "reward": 40
+      },
+      {
+        "id": "feeder_1",
+        "type": "feeder",
+        "target": 1,
+        "reward": 60
+      },
+      {
+        "id": "air_80",
+        "type": "oxygen",
+        "target": 80,
+        "reward": 80
+      },
+      {
+        "id": "money_1000",
+        "type": "money_earned",
+        "target": 1000,
+        "reward": 120
+      },
+      {
+        "id": "trees_16",
+        "type": "trees_cut",
+        "target": 16,
+        "reward": 120,
+        "scales": true
+      },
+      {
+        "id": "sawmill_1",
+        "type": "sawmill",
+        "target": 1,
+        "reward": 150
+      },
+      {
+        "id": "goal",
+        "type": "goal",
+        "target": 1,
+        "reward": 0
+      }
     ],
     "2": [
-      { "id": "park_tree",   "type": "trees_cut",     "target": 1,    "reward": 50 },
-      { "id": "seeds_3",     "type": "seeds",         "target": 3,    "reward": 60 },
-      { "id": "sow_1",       "type": "planted",       "target": 1,    "reward": 80 },
-      { "id": "moss_1",      "type": "moss_tank",     "target": 1,    "reward": 150 },
-      { "id": "wood_500",    "type": "wood_chopped",  "target": 500,  "reward": 150 },
-      { "id": "robot_up_1",  "type": "robot_upgrade", "target": 1,    "reward": 200 },
-      { "id": "sow_4",       "type": "planted",       "target": 4,    "reward": 200 },
-      { "id": "sprinkler_1", "type": "sprinkler",     "target": 1,    "reward": 200 },
-      { "id": "seed_luck_1", "type": "seed_luck",     "target": 1,    "reward": 250 },
-      { "id": "wood_2000",   "type": "wood_chopped",  "target": 2000, "reward": 400, "scales": true },
-      { "id": "sow_8",       "type": "planted",       "target": 8,    "reward": 400, "scales": true },
-      { "id": "chainsaw",    "type": "tool",          "target": 3,    "reward": 800 },
-      { "id": "air_80_park", "type": "oxygen",        "target": 80,   "reward": 500 },
-      { "id": "goal_park",   "type": "goal",          "target": 1,    "reward": 0 }
+      {
+        "id": "park_tree",
+        "type": "trees_cut",
+        "target": 1,
+        "reward": 50
+      },
+      {
+        "id": "seeds_3",
+        "type": "seeds",
+        "target": 3,
+        "reward": 60
+      },
+      {
+        "id": "sow_1",
+        "type": "planted",
+        "target": 1,
+        "reward": 80
+      },
+      {
+        "id": "moss_1",
+        "type": "moss_tank",
+        "target": 1,
+        "reward": 150
+      },
+      {
+        "id": "wood_500",
+        "type": "wood_chopped",
+        "target": 500,
+        "reward": 150
+      },
+      {
+        "id": "robot_up_1",
+        "type": "robot_upgrade",
+        "target": 1,
+        "reward": 200
+      },
+      {
+        "id": "sow_4",
+        "type": "planted",
+        "target": 4,
+        "reward": 200
+      },
+      {
+        "id": "sprinkler_1",
+        "type": "sprinkler",
+        "target": 1,
+        "reward": 200
+      },
+      {
+        "id": "seed_luck_1",
+        "type": "seed_luck",
+        "target": 1,
+        "reward": 250
+      },
+      {
+        "id": "fertilizer_1",
+        "type": "fertilizer",
+        "target": 1,
+        "reward": 300
+      },
+      {
+        "id": "wood_2000",
+        "type": "wood_chopped",
+        "target": 2000,
+        "reward": 400,
+        "scales": true
+      },
+      {
+        "id": "sow_8",
+        "type": "planted",
+        "target": 8,
+        "reward": 400,
+        "scales": true
+      },
+      {
+        "id": "chainsaw",
+        "type": "tool",
+        "target": 3,
+        "reward": 800
+      },
+      {
+        "id": "air_80_park",
+        "type": "oxygen",
+        "target": 80,
+        "reward": 500
+      },
+      {
+        "id": "goal_park",
+        "type": "goal",
+        "target": 1,
+        "reward": 0
+      }
     ]
   },
-
-  "autosave_seconds": 30.0
+  "autosave_seconds": 30.0,
+  "_trees_comment": "wood_per_hit = odun / verilen hasar puanı. Balta hasarı ağacı hızlı keser, wood_mult her ağaçtan daha çok odun çıkarır."
 }

@@ -4,6 +4,9 @@ extends Node
 ## The host (or the single-player game) is the only one that changes it; other peers
 ## call request_* which are forwarded to the host, and receive state through sync.
 ##
+## The world is one open map: each chapter is a zone. `chapter` is the newest zone the team
+## has opened; the next zone's gate is bought with money.
+##
 ## Economy: chopping gives raw wood. Wood is sold at the market for money, or put into
 ## machines that turn it into more valuable products first. Everything is bought with money:
 ## personal upgrades at the house, automation / machines / land at the market.
@@ -16,7 +19,6 @@ signal player_downed(peer: int)
 signal player_respawned(peer: int)
 signal team_wiped
 signal goal_reached
-signal chapter_completed
 signal item_bought(item_id: String, peer: int)
 signal sold(money: float)
 signal notify(text: String)
@@ -56,11 +58,19 @@ var wood_chopped := 0.0
 ## [{pos: Vector3, state: 0 empty / 1 growing / 2 grown, t: seconds left}]
 var plots: Array = []
 
-## tree id -> {kind, hp, max_hp, alive, pos: Vector3, field: int (-1 = garden), locked, regrow}
+## tree id -> {kind, hp, max_hp, alive, pos: Vector3, zone: int, farm: int (-1 = wild, else farm block), locked, regrow}
 var trees := {}
+## Robots walking between zones go through the gate corridor at this z (INF = one zone only).
+var zone_split_z := INF
+var zone_door := Vector3.ZERO
+## Idle spot for factory robots.
+var farm_home := Vector3.ZERO
+## Where the player stood when saving (INF = use the spawn point).
+var player_pos := Vector3.INF
+var player_yaw := 0.0
 ## peer id -> {hp, downed, respawn}
 var players := {}
-## [{pos: Vector3, target: int, cooldown: float}]
+## [{pos: Vector3, target: int, cooldown: float, farm: bool}]
 var robots: Array = []
 var robot_home := Vector3.ZERO
 ## [{type: String, queue: float, progress: float}]
@@ -98,6 +108,7 @@ func new_run(p_slot: String) -> void:
 	wood_chopped = 0.0
 	plots = []
 	trees = {}
+	player_pos = Vector3.INF
 	players = {}
 	robots = []
 	machines = []
@@ -107,13 +118,30 @@ func new_run(p_slot: String) -> void:
 
 
 ## The world registers its trees (same seed on every peer) before the run starts.
-## field >= 0 marks a tree on a buyable field: locked until that field is bought, then regrows.
-func register_tree(id: int, kind: String, pos: Vector3, field := -1) -> void:
-	var def: Dictionary = Balance.get_value("trees." + kind)
-	var locked := field >= 0
-	var hp := float(def["hp"]) * float(chap().get("hp_mult", 1.0))
-	trees[id] = {"kind": kind, "hp": hp, "max_hp": hp, "alive": not locked,
-		"pos": pos, "field": field, "locked": locked, "regrow": 0.0}
+## zone = the chapter area the tree stands in. farm >= 0 marks a tree-factory tree of that
+## block: hidden until the block is built, then it grows back after every felling.
+func register_tree(id: int, kind: String, pos: Vector3, zone := 1, farm := -1) -> void:
+	var locked := farm >= 0
+	trees[id] = {"kind": kind, "hp": 0.0, "max_hp": 0.0, "alive": not locked,
+		"pos": pos, "zone": zone, "farm": farm, "locked": locked, "regrow": 0.0}
+	_reset_hp(trees[id])
+
+
+## Chapter settings that apply to a tree: its zone's, or the newest zone's for factory trees
+## (the factory keeps up with the team).
+func tree_conf(t: Dictionary) -> Dictionary:
+	var z := chapter if int(t.get("farm", -1)) >= 0 else int(t.get("zone", 1))
+	return Balance.data["chapters"].get(str(z), {})
+
+
+func _reset_hp(t: Dictionary) -> void:
+	var hp := float(Balance.get_value("trees.%s.hp" % t["kind"], 5.0)) * float(tree_conf(t).get("hp_mult", 1.0))
+	t["hp"] = hp
+	t["max_hp"] = hp
+
+
+func zone_open(zone: int) -> bool:
+	return zone <= chapter
 
 
 func register_plot(pos: Vector3) -> void:
@@ -205,7 +233,7 @@ func machines_blocked() -> bool:
 func alive_tree_weight() -> float:
 	var total := 0.0
 	for t in trees.values():
-		if t["alive"]:
+		if t["alive"] and zone_open(int(t["zone"])):
 			total += float(Balance.get_value("trees.%s.oxygen_weight" % t["kind"], 1.0))
 	return total
 
@@ -222,15 +250,34 @@ func oxygen_rate() -> float:
 	return produce - consume
 
 
-func wood_per_hit(peer: int, tree_kind: String) -> float:
+## Wood multiplier of a player's tool + sharpening.
+func tool_wood_mult(peer: int) -> float:
 	var tool := Balance.tool_def(tool_tier.get(peer, 0))
-	var base := float(Balance.get_value("trees.%s.wood_per_hit" % tree_kind, 1.0))
 	var sharpen := 1.0 + level("sharpen") * float(item_def("sharpen")["wood_mult_per_level"])
-	return base * float(tool["wood_mult"]) * sharpen * float(chap().get("wood_mult", 1.0))
+	return float(tool["wood_mult"]) * sharpen
+
+
+func tool_damage(peer: int) -> float:
+	return float(Balance.tool_def(tool_tier.get(peer, 0))["damage"])
+
+
+## Wood for one full-damage hit by this player on a tree of this kind in the newest zone.
+func wood_per_hit(peer: int, tree_kind: String) -> float:
+	var base := float(Balance.get_value("trees.%s.wood_per_hit" % tree_kind, 1.0))
+	return base * tool_damage(peer) * tool_wood_mult(peer) * float(chap().get("wood_mult", 1.0))
 
 
 func robot_wood_per_hit(tree_kind: String) -> float:
-	return float(Balance.get_value("trees.%s.wood_per_hit" % tree_kind, 1.0)) * float(chap().get("wood_mult", 1.0))
+	return float(Balance.get_value("trees.%s.wood_per_hit" % tree_kind, 1.0)) * float(item_def("robot").get("wood_mult", 1.0)) * float(chap().get("wood_mult", 1.0))
+
+
+## Total wood a tree of `kind` in the newest zone gives a player with their current tool.
+func wood_per_tree(peer: int, kind: String) -> float:
+	var c := chap()
+	var hp := float(Balance.get_value("trees.%s.hp" % kind, 5.0)) * float(c.get("hp_mult", 1.0))
+	var base := float(Balance.get_value("trees.%s.wood_per_hit" % kind, 1.0))
+	var bonus := float(Balance.get_value("trees.%s.fell_bonus" % kind, 0.0))
+	return (hp * base + bonus) * tool_wood_mult(peer) * float(c.get("wood_mult", 1.0))
 
 
 func robot_hits_per_sec() -> float:
@@ -246,8 +293,101 @@ func grown_plots() -> int:
 	return n
 
 
-func seed_chance() -> float:
-	return float(chap().get("seed_chance", 0.0)) + level("seed_luck") * float(item_def("seed_luck")["chance_per_level"])
+func seed_chance(zone := -1) -> float:
+	var c: Dictionary = chap() if zone < 0 else Balance.data["chapters"].get(str(zone), {})
+	var base := float(c.get("seed_chance", 0.0))
+	if base <= 0.0:
+		return 0.0
+	return base + level("seed_luck") * float(item_def("seed_luck")["chance_per_level"])
+
+
+# ---------------------------------------------------------------- tree factory
+
+## Wild trees still standing in the opened zones (what free robots can chop).
+func wild_trees_left() -> int:
+	var n := 0
+	for t in trees.values():
+		if t["alive"] and int(t["farm"]) < 0 and zone_open(int(t["zone"])):
+			n += 1
+	return n
+
+
+func farm_built() -> bool:
+	return level("tree_farm") > 0
+
+
+## Number of factory blocks with trees (first block comes with the factory).
+func farm_blocks() -> int:
+	return (1 + level("farm_plot")) if farm_built() else 0
+
+
+func farm_tree_count() -> int:
+	var n := 0
+	for t in trees.values():
+		if int(t["farm"]) >= 0 and not t["locked"]:
+			n += 1
+	return n
+
+
+func farm_trees_ready() -> int:
+	var n := 0
+	for t in trees.values():
+		if int(t["farm"]) >= 0 and not t["locked"] and t["alive"]:
+			n += 1
+	return n
+
+
+func farm_regrow_seconds() -> float:
+	var speed := 1.0 + level("fertilizer") * float(item_def("fertilizer")["regrow_speed_per_level"])
+	return float(item_def("tree_farm")["regrow_seconds"]) / speed
+
+
+func farm_workers() -> int:
+	var n := 0
+	for r in robots:
+		if r.get("farm", false):
+			n += 1
+	return n
+
+
+## Rough factory output in wood per minute: limited by the robots or by how fast trees regrow.
+func farm_wood_per_min() -> float:
+	var trees_n := farm_tree_count()
+	var workers := farm_workers()
+	if trees_n == 0 or workers == 0:
+		return 0.0
+	var hp := float(Balance.get_value("trees.farm.hp", 6.0)) * float(chap().get("hp_mult", 1.0))
+	var per_tree := robot_wood_per_hit("farm") * hp + float(Balance.get_value("trees.farm.fell_bonus", 5.0)) * float(item_def("robot").get("wood_mult", 1.0)) * float(chap().get("wood_mult", 1.0))
+	var robot_trees := workers * robot_hits_per_sec() / hp * 60.0 * 0.8  # walking time
+	var grow_trees := trees_n / farm_regrow_seconds() * 60.0
+	return minf(robot_trees, grow_trees) * per_tree
+
+
+## Moves one robot into (+1) or out of (-1) the tree factory.
+func request_assign(delta: int) -> void:
+	if Net.is_authority():
+		_do_assign(delta)
+	else:
+		_rpc_assign.rpc_id(1, delta)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_assign(delta: int) -> void:
+	if Net.is_authority():
+		_do_assign(delta)
+
+
+func _do_assign(delta: int) -> bool:
+	if delta > 0 and not farm_built():
+		return false
+	for r in robots:
+		if bool(r.get("farm", false)) != (delta > 0):
+			r["farm"] = delta > 0
+			r["target"] = -1
+			check_quests()
+			changed.emit()
+			return true
+	return false
 
 
 func grow_seconds() -> float:
@@ -287,8 +427,20 @@ func oxygen_goal() -> float:
 	return float(chap().get("min_oxygen", 50.0))
 
 
+## Next zone's settings ({} when there is none yet).
+func next_chap() -> Dictionary:
+	return Balance.data["chapters"].get(str(chapter + 1), {})
+
+
+func gate_price() -> float:
+	return round(float(next_chap().get("gate_price", 0.0)) * float(scaling()["price"]))
+
+
+## The chapter's goal: its own targets, plus enough money for the next zone's gate.
 func goal_met() -> bool:
-	return trees_cut >= trees_goal() and planted >= plant_goal() and wood_chopped >= wood_goal() and oxygen >= oxygen_goal()
+	if trees_cut < trees_goal() or planted < plant_goal() or wood_chopped < wood_goal() or oxygen < oxygen_goal():
+		return false
+	return next_chap().is_empty() or money >= gate_price()
 
 
 # ---------------------------------------------------------------- store
@@ -315,7 +467,7 @@ func item_info(item_id: String, peer: int) -> Dictionary:
 			info["reason"] = "SHOP_OWNED"
 	else:
 		info["owned"] = n
-		info["max"] = int(def.get("max", 1))
+		info["max"] = item_max(item_id)
 		var price := 0.0
 		if def.has("prices"):
 			var prices: Array = def["prices"]
@@ -332,13 +484,25 @@ func item_info(item_id: String, peer: int) -> Dictionary:
 		info["price"] = price
 		if n >= info["max"]:
 			info["reason"] = "SHOP_MAXED"
+		elif def.has("requires") and level(String(def["requires"])) <= 0:
+			info["reason"] = "SHOP_NEEDS_" + String(def["requires"]).to_upper()
 		elif def.has("oxygen_cost") and machines_blocked():
 			info["reason"] = "SHOP_LOCKED_AIR"
 	info["can_buy"] = info["reason"] == "" and money >= float(info["price"])
 	return info
 
 
-## Items appear from their chapter on ("from_chapter"); fields belong to chapter 1 only.
+func item_max(item_id: String) -> int:
+	var def := item_def(item_id)
+	var m := int(def.get("max", 1))
+	var by: Dictionary = def.get("max_from_chapter", {})
+	for c in by:
+		if chapter >= int(c):
+			m = maxi(m, int(by[c]))
+	return m
+
+
+## Items appear from their chapter on ("from_chapter").
 func item_available(item_id: String) -> bool:
 	var def := item_def(item_id)
 	if chapter < int(def.get("from_chapter", 1)):
@@ -378,8 +542,11 @@ func _do_buy(item_id: String, peer: int) -> void:
 				Platform.unlock("first_robot")
 			"bench", "sawmill":
 				_sync_machines()
-			"field":
-				_unlock_field(level("field") - 1)
+			"tree_farm":
+				_unlock_farm(0)
+				Platform.unlock("tree_farm")
+			"farm_plot":
+				_unlock_farm(level("farm_plot"))
 			"potted_plant":
 				if level(item_id) >= 5:
 					Platform.unlock("green_thumb")
@@ -388,13 +555,13 @@ func _do_buy(item_id: String, peer: int) -> void:
 	changed.emit()
 
 
-func _unlock_field(index: int) -> void:
+func _unlock_farm(block: int) -> void:
 	for id in trees:
 		var t: Dictionary = trees[id]
-		if t["field"] == index and t["locked"]:
+		if int(t["farm"]) == block and t["locked"]:
 			t["locked"] = false
 			t["alive"] = true
-			t["hp"] = t["max_hp"]
+			_reset_hp(t)
 			_emit_regrown(id)
 
 
@@ -542,18 +709,22 @@ func _do_hit(tree_id: int, peer: int, from_pos: Vector3, robot := false) -> void
 		return
 	if not robot and players.has(peer) and players[peer]["downed"]:
 		return
-	var damage := 1.0 if robot else float(Balance.tool_def(tool_tier.get(peer, 0))["damage"])
-	var gained := robot_wood_per_hit(t["kind"]) if robot else wood_per_hit(peer, t["kind"])
+	var conf := tree_conf(t)
+	var damage := minf(1.0 if robot else tool_damage(peer), float(t["hp"]))
+	var mult := float(item_def("robot").get("wood_mult", 1.0)) if robot else tool_wood_mult(peer)
+	mult *= float(conf.get("wood_mult", 1.0))
+	var gained := float(Balance.get_value("trees.%s.wood_per_hit" % t["kind"], 1.0)) * damage * mult
 	t["hp"] = float(t["hp"]) - damage
-	if t["hp"] <= 0.0:
+	if t["hp"] <= 0.001:
 		t["alive"] = false
-		if t["field"] >= 0:
-			t["regrow"] = float(item_def("field")["regrow_seconds"])
-		gained += float(Balance.get_value("trees.%s.fell_bonus" % t["kind"], 0.0))
+		if int(t["farm"]) >= 0:
+			t["regrow"] = farm_regrow_seconds()
+		gained += float(Balance.get_value("trees.%s.fell_bonus" % t["kind"], 0.0)) * mult
 		trees_cut += 1
-		if seed_chance() > 0.0:
+		var sc := seed_chance(int(t["zone"])) if int(t["farm"]) < 0 else 0.0
+		if sc > 0.0:
 			var found := 0
-			var chance := seed_chance() * (1.5 if t["kind"] == "big" else 1.0)
+			var chance := sc * (1.5 if t["kind"] == "big" else 1.0)
 			while chance > 0.0:
 				if randf() < minf(chance, 1.0):
 					found += 1
@@ -682,12 +853,12 @@ func _rpc_tree_regrown(tree_id: int) -> void:
 func _simulate_regrowth(delta: float) -> void:
 	for id in trees:
 		var t: Dictionary = trees[id]
-		if t["alive"] or t["locked"] or t["field"] < 0:
+		if t["alive"] or t["locked"] or int(t["farm"]) < 0:
 			continue
 		t["regrow"] = float(t["regrow"]) - delta
 		if t["regrow"] <= 0.0:
 			t["alive"] = true
-			t["hp"] = t["max_hp"]
+			_reset_hp(t)
 			_emit_regrown(id)
 
 
@@ -745,59 +916,68 @@ func local_player() -> Dictionary:
 	return players.get(Net.local_id(), {"hp": 100.0, "downed": false, "respawn": 0.0})
 
 
-# ---------------------------------------------------------------- chapter
+# ---------------------------------------------------------------- chapter (zones)
 
-func request_finish_chapter() -> void:
+func has_next_chapter() -> bool:
+	return not next_chap().is_empty()
+
+
+## Buys the gate into the next zone. Nothing moves: the gate opens, the new area's trees,
+## items and quests become available, and everything the team owns stays.
+func request_open_gate() -> void:
 	if Net.is_authority():
-		_finish_chapter()
+		_open_gate()
 	else:
-		_rpc_finish.rpc_id(1)
+		_rpc_open_gate.rpc_id(1)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_finish() -> void:
-	_finish_chapter()
+func _rpc_open_gate() -> void:
+	if Net.is_authority():
+		_open_gate()
 
 
-func _finish_chapter() -> void:
-	if completed or not goal_met():
-		return
-	completed = true
-	running = false
+func can_open_gate() -> bool:
+	return has_next_chapter() and money >= gate_price() and oxygen >= oxygen_goal()
+
+
+func _open_gate() -> bool:
+	if not can_open_gate():
+		return false
+	money -= gate_price()
 	Platform.unlock("chapter%d" % chapter)
 	if min_oxygen >= 30.0:
 		Platform.unlock("clean_air")
-	save_now()
-	chapter_completed.emit()
-	if Net.is_online():
-		_rpc_completed.rpc()
+	begin_chapter(chapter + 1)
+	return true
 
 
-func has_next_chapter() -> bool:
-	return Balance.data["chapters"].has(str(chapter + 1))
-
-
-## Moves the team into the next chapter's area. Money, tools, upgrades, workers and machines
-## come along; the trees, fields, quests and the goal are the new area's.
-func request_next_chapter() -> void:
-	if Net.is_authority():
-		begin_chapter(chapter + 1)
+## Items that become available when zone n opens (for the "new area" panel).
+func items_unlocked_by(n: int) -> Array:
+	var out := []
+	for id in Balance.data["items"]:
+		var def: Dictionary = Balance.data["items"][id]
+		if int(def.get("from_chapter", 1)) == n:
+			out.append(id)
+		elif Dictionary(def.get("max_from_chapter", {})).has(str(n)):
+			out.append(id)
+	return out
 
 
 func begin_chapter(n: int) -> void:
 	chapter = n
-	trees = {}
 	trees_cut = 0
 	wood_chopped = 0.0
 	planted = 0
-	plots = []
 	quest_index = 0
 	money_earned = 0.0
 	goal_was_reached = false
 	completed = false
-	owned["field"] = 0
 	min_oxygen = oxygen
-	robots = []
+	for id in trees:
+		var t: Dictionary = trees[id]
+		if int(t["farm"]) >= 0 and t["alive"]:
+			_reset_hp(t)
 	save_now()
 	chapter_started.emit(n)
 	if Net.is_online():
@@ -808,12 +988,6 @@ func begin_chapter(n: int) -> void:
 func _rpc_chapter_started(n: int) -> void:
 	chapter = n
 	chapter_started.emit(n)
-
-
-@rpc("authority", "call_remote", "reliable")
-func _rpc_completed() -> void:
-	completed = true
-	chapter_completed.emit()
 
 
 # ---------------------------------------------------------------- quests
@@ -841,6 +1015,7 @@ func quest_progress(q: Dictionary) -> float:
 		"money_earned": return money_earned
 		"made_plank": return float(made["plank"]) + float(made["fine_plank"])
 		"planted": return float(planted)
+		"farm_workers": return float(farm_workers())
 		"seeds": return seeds_total
 		"wood_chopped": return wood_chopped
 		"tool": return float(tool_tier.get(Net.local_id(), 0))
@@ -921,30 +1096,60 @@ func simulate(delta: float) -> void:
 	check_quests()
 	if not goal_was_reached and goal_met():
 		goal_was_reached = true
+		if not has_next_chapter():
+			Platform.unlock("chapter%d" % chapter)
 		goal_reached.emit()
 
 
 func _sync_robot_count() -> void:
 	while robots.size() < level("robot"):
-		robots.append({"pos": robot_home + Vector3(robots.size() * 0.8, 0, 0), "target": -1, "cooldown": 0.0})
+		robots.append({"pos": robot_home + Vector3(robots.size() * 0.8, 0, 0), "target": -1, "cooldown": 0.0, "farm": false})
+
+
+func zone_of(p: Vector3) -> int:
+	return 2 if p.z > zone_split_z else 1
+
+
+## Next point to walk to: straight to the target, or through the gate corridor when the
+## target is in another zone.
+func _route(from: Vector3, to: Vector3) -> Vector3:
+	if zone_split_z == INF or zone_of(from) == zone_of(to):
+		return to
+	var into_two := zone_of(to) == 2
+	var in_corridor := absf(from.x - zone_door.x) < 0.8 and absf(from.z - zone_split_z) < 3.2
+	if in_corridor:
+		return zone_door + Vector3(0, 0, 3.0 if into_two else -3.0)
+	return zone_door + Vector3(0, 0, -2.5 if into_two else 2.5)
 
 
 func _simulate_robots(delta: float) -> void:
-	var hit_interval := 1.0 / robot_hits_per_sec()
+	var hit_interval := 1.0 / maxf(robot_hits_per_sec(), 0.01)
 	var taken := {}
+	var idle_i := 0
 	for r in robots:
+		var farm: bool = r.get("farm", false)
 		if r["target"] != -1 and (not trees.has(r["target"]) or not trees[r["target"]]["alive"]):
 			r["target"] = -1
 		if r["target"] == -1:
-			r["target"] = _nearest_free_tree(r["pos"], taken)
+			r["target"] = _nearest_free_tree(r["pos"], taken, farm)
+		var dest: Vector3
 		if r["target"] == -1:
+			# nothing to chop: wait at the factory or at home
+			var home := farm_home if farm else robot_home
+			dest = home + Vector3((idle_i % 4) * 0.9, 0, (idle_i / 4) * 0.9)
+			idle_i += 1
+			_step_robot(r, _route(r["pos"], dest), delta, 0.05)
 			continue
 		taken[r["target"]] = true
 		var tp: Vector3 = trees[r["target"]]["pos"]
+		dest = _route(r["pos"], tp)
+		if dest != tp:
+			_step_robot(r, dest, delta, 0.05)
+			continue
 		var to: Vector3 = tp - r["pos"]
 		to.y = 0.0
 		if to.length() > ROBOT_REACH:
-			r["pos"] += to.normalized() * minf(ROBOT_SPEED * delta, to.length() - ROBOT_REACH * 0.9)
+			_step_robot(r, tp, delta, ROBOT_REACH * 0.9)
 		else:
 			r["cooldown"] = float(r["cooldown"]) - delta
 			if r["cooldown"] <= 0.0:
@@ -952,14 +1157,27 @@ func _simulate_robots(delta: float) -> void:
 				_do_hit(r["target"], 0, r["pos"], true)
 
 
-func _nearest_free_tree(from: Vector3, taken: Dictionary) -> int:
+func _step_robot(r: Dictionary, dest: Vector3, delta: float, stop: float) -> void:
+	var to: Vector3 = dest - r["pos"]
+	to.y = 0.0
+	var d := to.length()
+	if d > stop:
+		r["pos"] += to.normalized() * minf(ROBOT_SPEED * delta, d - stop * 0.9)
+
+
+## Factory robots only chop factory trees; the others only wild trees in opened zones.
+func _nearest_free_tree(from: Vector3, taken: Dictionary, farm := false) -> int:
 	var best := -1
 	var best_d := INF
 	for id in trees:
 		var t: Dictionary = trees[id]
-		if not t["alive"] or taken.has(id):
+		if not t["alive"] or taken.has(id) or (int(t["farm"]) >= 0) != farm:
+			continue
+		if not zone_open(int(t["zone"])):
 			continue
 		var d := from.distance_squared_to(t["pos"])
+		if zone_of(from) != zone_of(t["pos"]):
+			d += 900.0  # prefer trees on this side of the gate
 		if d < best_d:
 			best_d = d
 			best = id
@@ -971,7 +1189,7 @@ func _nearest_free_tree(from: Vector3, taken: Dictionary) -> int:
 func snapshot() -> Dictionary:
 	var robot_list := []
 	for r in robots:
-		robot_list.append([r["pos"].x, r["pos"].z, r["target"]])
+		robot_list.append([r["pos"].x, r["pos"].z, r["target"], r.get("farm", false)])
 	return {
 		"wood": wood, "money": money, "products": products, "made": made, "owned": owned,
 		"tool_tier": tool_tier, "oxygen": oxygen, "elapsed": elapsed, "trees_cut": trees_cut,
@@ -1003,8 +1221,9 @@ func _rpc_sync(s: Dictionary) -> void:
 	planted = s["planted"]
 	wood_chopped = s["wood_chopped"]
 	robots = []
+	chapter = int(s.get("chapter", chapter))
 	for r in s["robots"]:
-		robots.append({"pos": Vector3(r[0], 0, r[1]), "target": r[2], "cooldown": 0.0})
+		robots.append({"pos": Vector3(r[0], 0, r[1]), "target": r[2], "cooldown": 0.0, "farm": bool(r[3])})
 	changed.emit()
 
 
@@ -1013,69 +1232,96 @@ func to_save() -> Dictionary:
 	var damaged := {}
 	for id in trees:
 		var t: Dictionary = trees[id]
-		if not t["alive"] and not t["locked"] and t["field"] < 0:
+		if not t["alive"] and not t["locked"] and int(t["farm"]) < 0:
 			felled.append(id)
 		elif t["alive"] and t["hp"] < t["max_hp"]:
 			damaged[str(id)] = t["hp"]
 	var my_tool: int = tool_tier.get(Net.local_id(), 0)
+	var pos := []
+	if player_pos != Vector3.INF:
+		pos = [player_pos.x, player_pos.y, player_pos.z, player_yaw]
 	return {
-		"version": 3, "chapter": chapter, "seeds": seeds, "seeds_total": seeds_total,
+		"version": 4, "chapter": chapter, "seeds": seeds, "seeds_total": seeds_total,
 		"planted": planted, "wood_chopped": wood_chopped, "plots": _plot_states(), "wood": wood, "money": money, "products": products,
 		"made": made, "owned": owned, "tool": my_tool, "machines": machines,
 		"oxygen": oxygen, "min_oxygen": min_oxygen, "elapsed": elapsed, "trees_cut": trees_cut,
 		"felled": felled, "damaged": damaged, "completed": completed,
-		"quest_index": quest_index, "money_earned": money_earned,
+		"quest_index": quest_index, "money_earned": money_earned, "farm_workers": farm_workers(),
+		"player": pos,
 	}
 
 
-## Call after the world registered its trees. Older (version 1) saves start the new economy fresh
-## but keep trees, tools and oxygen.
+## Call after the world registered its trees and plots. Saves from before the open map
+## (version < 4) keep money, upgrades, tools and quests; the trees start fresh.
 func apply_save(d: Dictionary) -> void:
 	if d.is_empty():
 		return
-	var v2 := int(d.get("version", 1)) >= 2
+	var version := int(d.get("version", 1))
 	wood = float(d.get("wood", 0.0))
 	tool_tier[Net.local_id()] = int(d.get("tool", 0))
 	oxygen = float(d.get("oxygen", oxygen))
 	min_oxygen = float(d.get("min_oxygen", oxygen))
 	elapsed = float(d.get("elapsed", 0.0))
 	trees_cut = int(d.get("trees_cut", 0))
-	if v2:
-		money = float(d.get("money", 0.0))
-		money_earned = float(d.get("money_earned", 0.0))
-		quest_index = int(d.get("quest_index", 0))
-		var pr: Dictionary = d.get("products", {})
-		for k in pr:
-			products[k] = float(pr[k])
-		var md: Dictionary = d.get("made", {})
-		for k in md:
-			made[k] = float(md[k])
-		var o: Dictionary = d.get("owned", {})
-		for k in o:
-			owned[k] = int(o[k])
-		machines = []
-		for m in d.get("machines", []):
-			machines.append({"type": String(m["type"]), "queue": float(m["queue"]), "progress": 0.0})
-		for i in level("field"):
-			_unlock_field(i)
-		seeds = float(d.get("seeds", 0.0))
-		seeds_total = float(d.get("seeds_total", 0.0))
-		planted = int(d.get("planted", 0))
-		wood_chopped = float(d.get("wood_chopped", 0.0))
-		var ps: Array = d.get("plots", [])
-		for i in mini(ps.size(), plots.size()):
-			plots[i]["state"] = int(ps[i][0])
-			plots[i]["t"] = float(ps[i][1])
-	else:
+	chapter = int(d.get("chapter", 1))
+	if version < 2:
 		money = wood  # convert the old wood stash into money once
 		wood = 0.0
-	for id in d.get("felled", []):
-		if trees.has(int(id)):
-			trees[int(id)]["alive"] = false
-	var dmg: Dictionary = d.get("damaged", {})
-	for id in dmg:
-		if trees.has(int(id)):
-			trees[int(id)]["hp"] = float(dmg[id])
+		return
+	money = float(d.get("money", 0.0))
+	money_earned = float(d.get("money_earned", 0.0))
+	quest_index = int(d.get("quest_index", 0))
+	var pr: Dictionary = d.get("products", {})
+	for k in pr:
+		products[k] = float(pr[k])
+	var md: Dictionary = d.get("made", {})
+	for k in md:
+		made[k] = float(md[k])
+	var o: Dictionary = d.get("owned", {})
+	for k in o:
+		if owned.has(k):
+			owned[k] = int(o[k])
+	if version < 4 and int(o.get("field", 0)) > 0:
+		# old buyable fields become the tree factory
+		owned["tree_farm"] = 1
+		owned["farm_plot"] = mini(int(o["field"]) - 1, item_max("farm_plot"))
+	if version < 4 and bool(d.get("completed", false)) and has_next_chapter():
+		chapter += 1  # finished chapter 1 in the old game: the park is open
+		quest_index = 0
+		trees_cut = 0
+	machines = []
+	for m in d.get("machines", []):
+		machines.append({"type": String(m["type"]), "queue": float(m["queue"]), "progress": 0.0})
+	if farm_built():
+		for i in farm_blocks():
+			_unlock_farm(i)
+	seeds = float(d.get("seeds", 0.0))
+	seeds_total = float(d.get("seeds_total", 0.0))
+	planted = int(d.get("planted", 0))
+	wood_chopped = float(d.get("wood_chopped", 0.0))
+	var ps: Array = d.get("plots", [])
+	for i in mini(ps.size(), plots.size()):
+		plots[i]["state"] = int(ps[i][0])
+		plots[i]["t"] = float(ps[i][1])
+	if version >= 4:
+		for id in d.get("felled", []):
+			if trees.has(int(id)):
+				trees[int(id)]["alive"] = false
+		var dmg: Dictionary = d.get("damaged", {})
+		for id in dmg:
+			if trees.has(int(id)):
+				trees[int(id)]["hp"] = float(dmg[id])
+		var pp: Array = d.get("player", [])
+		if pp.size() == 4:
+			player_pos = Vector3(pp[0], pp[1], pp[2])
+			player_yaw = pp[3]
+	for id in trees:
+		if int(trees[id]["farm"]) >= 0 and trees[id]["alive"]:
+			_reset_hp(trees[id])
+	_sync_robot_count()
+	var workers := int(d.get("farm_workers", 0))
+	for i in mini(workers, robots.size()):
+		robots[i]["farm"] = true
 	goal_was_reached = goal_met()
 
 

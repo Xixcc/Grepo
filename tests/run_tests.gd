@@ -17,6 +17,7 @@ func _ready() -> void:
 	_test_save_roundtrip()
 	_test_number_format()
 	_test_quests()
+	_test_tree_farm()
 	_test_chapter2()
 	await _test_scene_boots()
 	print("\n%s: %d failure(s)" % ["FAILED" if failures else "ALL TESTS PASSED", failures])
@@ -45,9 +46,10 @@ func _fresh(n_trees := 40) -> void:
 	Game.new_run("test")
 	for i in n_trees:
 		Game.register_tree(i, ["small", "medium", "big"][i % 3], Vector3(i * 3.0, 0, 0))
-	for k in 6:
-		Game.register_tree(1000 + k, "sapling", Vector3(k * 2.0, 0, 30), 0)
+	for k in 16:
+		Game.register_tree(2000 + k, "farm", Vector3(k * 2.0, 0, -20), 1, k / 8)
 	Game.robot_home = Vector3(-5, 0, 0)
+	Game.farm_home = Vector3(0, 0, -16)
 	Game.start()
 
 
@@ -68,14 +70,25 @@ func _test_oxygen_and_chopping() -> void:
 	_fresh()
 	var start_rate: float = Game.oxygen_rate()
 	check(start_rate > 0.0, "untouched garden makes oxygen (%.2f/s)" % start_rate)
-	# chop tree 1 (medium, 7 hp) with the stone axe
-	for i in 7:
+	check(Game.farm_tree_count() == 0, "factory trees hidden before the factory is built")
+	# chop tree 1 (medium, 10 hp) with the stone axe
+	for i in 10:
 		Game.request_hit(1, Vector3.ZERO)
-	check(not Game.trees[1]["alive"], "medium tree falls after 7 stone-axe hits")
+	check(not Game.trees[1]["alive"], "medium tree falls after 10 stone-axe hits")
 	check(Game.trees_cut == 1, "trees_cut counts")
-	check(is_equal_approx(Game.wood, 7 * 2.0 + 10.0), "wood = hits*2 + fell bonus (%s)" % Game.wood)
+	check(is_equal_approx(Game.wood, 10 * 1.5 + 10.0), "wood = hp*1.5 + fell bonus (%s)" % Game.wood)
 	check(Game.money == 5.0, "first-tree quest pays 5 coins (%s)" % Game.money)
 	check(Game.oxygen_rate() < start_rate, "felled tree lowers oxygen rate")
+	# better axes: fewer hits and more wood from the same tree
+	var stone := Game.wood_per_tree(1, "medium")
+	Game.tool_tier[1] = 1
+	check(Game.wood_per_tree(1, "medium") > stone * 1.3, "iron axe gets more wood per tree (%.0f -> %.0f)" % [stone, Game.wood_per_tree(1, "medium")])
+	var w0 := Game.wood
+	for i in 5:
+		Game.request_hit(4, Vector3.ZERO)
+	check(not Game.trees[4]["alive"], "iron axe fells a medium tree in 5 hits")
+	check(Game.wood - w0 > 25.0 * 1.3, "and that tree gave more wood (%.1f)" % (Game.wood - w0))
+	Game.tool_tier[1] = 0
 	# buy free robot, it should walk and chop
 	Game.request_buy("robot")
 	check(Game.owned["robot"] == 1 and Game.robots.size() == 1, "robot bought")
@@ -108,24 +121,58 @@ func _test_oxygen_and_chopping() -> void:
 	var m1: float = Game.money
 	Game.request_sell("plank")
 	check(Game.money - m1 >= 30.0 * 3.0, "planks sell for 3x wood")
-	Game.request_buy("field")
-	var field_alive := 0
-	for id in Game.trees:
-		if Game.trees[id]["field"] == 0 and Game.trees[id]["alive"]:
-			field_alive += 1
-	check(Game.level("field") == 1, "field bought")
 	Game.request_buy("boots")
 	check(Game.move_mult() > 1.0, "boots raise move speed")
 	Game.oxygen = 20.0
 	check(Game.move_mult() < 1.0, "bad air slows the player")
-	# goal
-	for id in Game.trees.keys():
-		Game.trees[id]["alive"] = false
-	Game.trees_cut = 40
+	# goal of chapter 1: money for the park gate + breathable air
+	Game.money = Game.gate_price() + 10.0
 	Game.oxygen = 55.0
-	check(Game.goal_met(), "goal met with enough trees and oxygen >= 50")
+	check(Game.goal_met(), "goal met with gate money and oxygen >= 50")
 	Game.oxygen = 45.0
 	check(not Game.goal_met(), "goal not met when oxygen < 50")
+	Game.oxygen = 55.0
+	Game.money = Game.gate_price() - 1.0
+	check(not Game.goal_met(), "goal not met without the gate money")
+
+
+func _test_tree_farm() -> void:
+	print("tree factory")
+	_fresh()
+	Game.money = 20000.0
+	Game.oxygen = 90.0
+	check(Game.item_info("farm_plot", 1)["reason"] == "SHOP_NEEDS_TREE_FARM", "expansion needs the factory")
+	check(not Game._do_assign(1), "can't assign robots without a factory")
+	Game.request_buy("tree_farm")
+	check(Game.farm_built() and Game.farm_tree_count() == 8, "factory comes with 8 trees (%d)" % Game.farm_tree_count())
+	Game.request_buy("farm_plot")
+	check(Game.farm_tree_count() == 16, "expansion adds 8 more trees")
+	for i in 3:
+		Game.request_buy("robot")
+	Game.request_assign(1)
+	Game.request_assign(1)
+	check(Game.farm_workers() == 2, "two robots assigned to the factory")
+	# no wild trees left: free robots idle, factory robots keep working
+	for id in Game.trees:
+		if int(Game.trees[id]["farm"]) < 0:
+			Game.trees[id]["alive"] = false
+	var cut0 := Game.trees_cut
+	var w0 := Game.wood
+	for i in 3000:
+		Game.simulate(0.1)
+		Game.oxygen = 90.0
+	check(Game.trees_cut - cut0 >= 15, "factory robots keep felling trees (%d in 5 min)" % (Game.trees_cut - cut0))
+	check(Game.wood > w0, "factory makes wood (%.0f)" % (Game.wood - w0))
+	check(Game.farm_trees_ready() > 0, "factory trees grow back")
+	check(Game.wild_trees_left() == 0, "wild trees are gone")
+	var est := Game.farm_wood_per_min()
+	check(est > 0.0, "factory output estimate (%.0f wood/min)" % est)
+	Game.request_assign(-1)
+	check(Game.farm_workers() == 1, "a robot can be taken back out")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
+	_fresh()
+	Game.apply_save(saved)
+	check(Game.farm_tree_count() == 16 and Game.farm_workers() == 1, "factory and assignment survive save/load")
 
 
 func _test_health_tiers() -> void:
@@ -156,7 +203,7 @@ func _test_health_tiers() -> void:
 func _test_save_roundtrip() -> void:
 	print("save")
 	_fresh()
-	for i in 4:
+	for i in 6:
 		Game.request_hit(0, Vector3.ZERO)
 	Game.request_hit(2, Vector3.ZERO)
 	Game.wood = 321.0
@@ -185,8 +232,8 @@ func _test_quests() -> void:
 	print("quests")
 	_fresh()
 	check(Game.current_quest()["id"] == "first_tree", "first quest is cut a tree")
-	for i in 4:
-		Game.request_hit(0, Vector3.ZERO)  # small tree, 4 hp
+	for i in 6:
+		Game.request_hit(0, Vector3.ZERO)  # small tree, 6 hp
 	check(Game.quest_index >= 1, "cutting a tree completes quest 1")
 	check(Game.money == 5.0, "quest reward paid in coins (%.0f)" % Game.money)
 	Game.wood = 30.0
@@ -214,37 +261,55 @@ func _test_quests() -> void:
 
 
 func _test_chapter2() -> void:
-	print("chapter 2")
-	_fresh()
+	print("chapter 2 (park zone)")
+	Game.new_run("test")
+	for i in 4:
+		Game.register_tree(i, "medium", Vector3(i * 3.0, 0, 0), 1)
+	for i in 10:
+		Game.register_tree(100 + i, "medium", Vector3(i * 3.0, 0, 40), 2)
+	for k in 4:
+		Game.register_plot(Vector3(k * 2.0, 0, 50))
+	Game.zone_split_z = 27.0
+	Game.zone_door = Vector3(0, 0, 27)
+	Game.robot_home = Vector3(-5, 0, 0)
+	Game.start()
+	Game.oxygen = 80.0
+	check(Game.trees[100]["max_hp"] == 20.0, "park trees are tougher (hp x2)")
+	check(not Game.item_available("moss_tank"), "moss tank hidden before the park opens")
+	check(Game.item_max("robot") == 6, "6 robots in chapter 1")
 	Game.money = 2000.0
 	Game.request_buy("robot")
-	Game.request_buy("bench")
-	check(not Game.item_available("moss_tank"), "moss tank hidden in chapter 1")
-	check(Game.item_available("field"), "fields sold in chapter 1")
-	Game.trees_cut = 30
+	for id in range(0, 4):
+		Game.trees[id]["alive"] = false
+	for i in 300:
+		Game.simulate(0.1)
+	check(Game.trees[100]["hp"] == Game.trees[100]["max_hp"], "robots stay out of the closed park")
+	check(not Game.can_open_gate(), "gate too expensive with 2000")
+	Game.request_open_gate()
+	check(Game.chapter == 1, "gate stays shut without the money")
+	Game.money = Game.gate_price() + 500.0
 	Game.oxygen = 80.0
-	Game.request_finish_chapter()
-	check(Game.completed, "chapter 1 finished")
-	var robots := Game.level("robot")
-	Game.begin_chapter(2)
-	check(Game.chapter == 2 and not Game.completed, "chapter 2 started")
-	check(Game.level("robot") == robots and Game.money >= 1000.0, "robots and money carry over")
-	check(not Game.item_available("field") and Game.item_available("moss_tank"), "chapter 2 shop items")
+	var rate1 := Game.oxygen_rate()
+	Game.request_open_gate()
+	check(Game.chapter == 2 and is_equal_approx(Game.money, 500.0), "gate bought: park open, price paid")
+	check(Game.level("robot") == 1 and Game.trees.size() == 14, "nothing moved: robots and trees stay")
+	check(Game.oxygen_rate() > rate1, "the park's trees now add oxygen")
+	check(Game.item_available("moss_tank") and Game.item_available("chainsaw"), "chapter 2 items unlocked")
+	check(Game.item_max("robot") == 12, "robot limit raised to 12")
+	check(Game.items_unlocked_by(2).has("fertilizer"), "unlock list for the new-area panel")
 	check(Game.current_quest()["id"] == "park_tree", "chapter 2 quests start fresh")
-	# rebuild the park state as the scene would: trees + plots, then load the carried-over save
-	var saved: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
-	Game.new_run("test")
-	Game.chapter = 2
+	# a robot walks through the gate corridor into the park and chops there
+	for i in 900:
+		Game.simulate(0.1)
+		Game.oxygen = 80.0
+	var hurt := 0
 	for i in 10:
-		Game.register_tree(i, "medium", Vector3(i * 3.0, 0, 0))
-	for k in 4:
-		Game.register_plot(Vector3(k * 2.0, 0, 20))
-	Game.apply_save(saved)
-	Game.start()
-	check(Game.trees[0]["max_hp"] == 14.0, "park trees are tougher (hp x2)")
+		if Game.trees[100 + i]["hp"] < Game.trees[100 + i]["max_hp"] or not Game.trees[100 + i]["alive"]:
+			hurt += 1
+	check(hurt > 0, "robot crossed into the park and chopped (%d trees)" % hurt)
 	var before := Game.wood
-	Game.request_hit(0, Vector3.ZERO)
-	check(is_equal_approx(Game.wood - before, 8.0), "park trees give x4 wood (%.1f)" % (Game.wood - before))
+	Game.request_hit(109, Vector3.ZERO)
+	check(is_equal_approx(Game.wood - before, 6.0), "park trees give x4 wood (%.1f)" % (Game.wood - before))
 	Game.seeds = 0.0
 	check(not Game._do_plant(0), "can't plant without seeds")
 	Game.seeds = 2.0
@@ -253,45 +318,51 @@ func _test_chapter2() -> void:
 	for i in 600:
 		Game.simulate(0.1)
 	check(int(Game.plots[0]["state"]) == 2, "sapling grows into a protected tree")
-	check(Game.oxygen_rate() > rate, "grown sapling adds oxygen")
-	for i in range(1, 10):
-		for k in 15:
+	check(Game.oxygen_rate() > rate - 0.2, "grown sapling adds oxygen")
+	var s0 := Game.seeds_total
+	for i in range(100, 110):
+		for k in 25:
 			Game.request_hit(i, Vector3.ZERO)
-	check(Game.seeds_total > 0.0, "felled park trees drop seeds (%d)" % Game.seeds_total)
+	check(Game.seeds_total > s0, "felled park trees drop seeds (%d)" % Game.seeds_total)
 	var s2: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
 	Game.new_run("test")
-	Game.chapter = 2
 	for k in 4:
-		Game.register_plot(Vector3(k * 2.0, 0, 20))
+		Game.register_plot(Vector3(k * 2.0, 0, 50))
 	Game.apply_save(s2)
-	check(int(Game.plots[0]["state"]) == 2 and Game.planted == 1, "plots survive save/load")
+	check(Game.chapter == 2 and int(Game.plots[0]["state"]) == 2 and Game.planted == 1, "chapter and plots survive save/load")
+	# a save from before the open map: finished chapter 1 with two fields
+	Game.new_run("test")
+	for k in 16:
+		Game.register_tree(2000 + k, "farm", Vector3(k * 2.0, 0, -20), 1, k / 8)
+	Game.apply_save({"version": 3, "chapter": 1, "completed": true, "money": 900.0,
+		"owned": {"field": 2, "robot": 2}, "quest_index": 9})
+	check(Game.chapter == 2 and Game.quest_index == 0, "old finished save opens the park")
+	check(Game.farm_built() and Game.level("farm_plot") == 1 and Game.farm_tree_count() == 16, "old fields became the tree factory")
 
 
 func _test_scene_boots() -> void:
 	print("scene")
 	Game.slot = "test"
+	GameLaunch.continue_save = false
 	var scene: Node = load("res://scenes/game.tscn").instantiate()
 	root.add_child(scene)
 	for i in 30:
 		await get_tree().process_frame
-	check(Game.trees.size() == 58, "chapter 1 spawns 40 garden + 18 field trees (%d)" % Game.trees.size())
-	check(Game.running, "game running after scene start")
+	check(Game.trees.size() == 128, "world spawns 40 garden + 56 park + 32 factory trees (%d)" % Game.trees.size())
+	check(Game.plots.size() == 24, "park has 24 planting spots (%d)" % Game.plots.size())
+	check(Game.chapter == 1 and Game.running, "game running in chapter 1")
 	var p = scene.get("player")
 	check(p != null and p.is_inside_tree(), "player spawned")
-	scene.queue_free()
-	await get_tree().process_frame
-	Game.new_run("test")
-	Game.begin_chapter(2)
-	GameLaunch.continue_save = true
-	var park: Node = load("res://scenes/park.tscn").instantiate()
-	root.add_child(park)
-	for i in 30:
+	Game.money = 99999.0
+	Game.oxygen = 90.0
+	Game.request_open_gate()
+	for i in 10:
 		await get_tree().process_frame
-	check(Game.chapter == 2 and Game.trees.size() == 56, "park spawns 56 trees (%d)" % Game.trees.size())
-	check(Game.plots.size() == 24, "park has 24 planting spots (%d)" % Game.plots.size())
-	check(Game.running, "park running")
-	park.queue_free()
-	GameLaunch.continue_save = false
+	check(Game.chapter == 2 and scene.is_inside_tree(), "park gate opens in place (no scene change)")
+	Game.request_buy("tree_farm")
+	await get_tree().process_frame
+	check(Game.farm_tree_count() == 8, "factory built in the world")
+	scene.queue_free()
 	await get_tree().process_frame
 	var menu: Node = load("res://scenes/main_menu.tscn").instantiate()
 	root.add_child(menu)

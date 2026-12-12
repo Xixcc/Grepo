@@ -29,6 +29,7 @@ func build(p_index: int) -> void:
 		var a := k * TAU / 8
 		Shapes.ball(_mound, 0.12, Color(0.7, 0.68, 0.62), Vector3(cos(a) * 0.62, 0.04, sin(a) * 0.62), 0.6)
 	Shapes.use("")
+	StaticBatcher.bake(_mound)
 	Game.plot_changed.connect(func(i: int) -> void:
 		if i == index:
 			_refresh(true))

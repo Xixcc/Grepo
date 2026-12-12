@@ -1,6 +1,8 @@
-extends LevelBase
-## Chapter 1: Home garden. The house (upgrades), the market stall (automation, machines, land),
-## the machine yard, buyable fields and a garden full of trees to clear.
+class_name GardenZone
+extends Zone
+## Chapter 1: the home garden. The house (upgrades), the market stall (automation, machines),
+## the machine yard, the tree factory and a garden full of trees. Its north gate leads into the
+## park once the team can pay for it.
 
 const TREE_SEED := 20261213
 const TREE_COUNT := 40
@@ -12,58 +14,73 @@ const SPAWN := Vector3(0, 0.2, -10)
 const YARD_BENCH := [Vector3(12, 0, -11), Vector3(12, 0, -7), Vector3(12, 0, -3)]
 const YARD_SAWMILL := [Vector3(18, 0, -10), Vector3(18, 0, -4)]
 const CART_POS := Vector3(8.5, 0, -0.5)
-const FIELD_POS := [Vector3(-17, 0, -4), Vector3(-17, 0, 6), Vector3(-17, 0, 16)]
+const PLANT_ORIGIN := Vector3(-10.5, 0, -14.2)
+## Tree factory: office + four blocks of eight trees.
+const FARM_OFFICE := Vector3(-18, 0, -7.5)
+const FARM_BLOCKS := [Vector3(-18, 0, 0.5), Vector3(-18, 0, 7.3), Vector3(-18, 0, 14.1), Vector3(-18, 0, 20.9)]
+const FARM_FIRST_ID := 2000
 
-var _fields: Array = []
+var gate: ZoneGate
+var _blocks: Array = []
+var _office_sign: Label3D
+var _office_built: Node3D
+var _office_site: Node3D
 
 
 func _init() -> void:
-	chapter_number = 1
-	area_half = GARDEN_HALF
-	spawn = SPAWN
-	spawn_yaw = PI
-	robot_home = COUNTER_POS + Vector3(-2.0, 0, -2.0)
-	yard_bench = YARD_BENCH
-	yard_sawmill = YARD_SAWMILL
-	cart_pos = CART_POS
-	plant_origin = Vector3(-10.5, 0, -14.2)
+	number = 1
+	half = Vector2(GARDEN_HALF, GARDEN_HALF)
 	tree_styles = {"broad": 0.45, "pine": 0.35, "oak": 0.2}
 
 
-func build_level() -> void:
+func build() -> void:
 	_build_path()
 	_build_house()
-	var half := GARDEN_HALF
 	var col := Color(0.86, 0.75, 0.55)
-	build_fence(Vector3(-half, 0, -half), Vector3(half, 0, -half), col)
-	build_fence(Vector3(-half, 0, -half), Vector3(-half, 0, half), col)
-	build_fence(Vector3(half, 0, -half), Vector3(half, 0, half), col)
-	build_fence(Vector3(-half, 0, half), Vector3(half, 0, half), col, GATE_POS)
-	build_gate(GATE_POS, "GATE_LABEL", col)
+	var h := GARDEN_HALF
+	build_fence(Vector3(-h, 0, -h), Vector3(h, 0, -h), col)
+	build_fence(Vector3(-h, 0, -h), Vector3(-h, 0, h), col)
+	build_fence(Vector3(h, 0, -h), Vector3(h, 0, h), col)
+	build_fence(Vector3(-h, 0, h), Vector3(h, 0, h), col, GATE_POS, 2.6)
+	gate = ZoneGate.new()
+	gate.position = GATE_POS
+	add_child(gate)
+	gate.build(2, "GATE_LABEL_PARK", col)
 	build_market(COUNTER_POS, PI + 0.6)
-	_build_fields()
+	_build_farm()
 	spawn_trees(0, TREE_COUNT, Vector3.ZERO, Vector2(GARDEN_HALF - 2, GARDEN_HALF - 2), TREE_SEED, {"small": 0.4, "medium": 0.4, "big": 0.2})
-	_spawn_field_trees()
-	scatter_nature(34, 4243, GARDEN_HALF - 1.5)
+	_spawn_farm_trees()
+	scatter_nature(30, 4243, GARDEN_HALF - 1.5)
 	Props.place(self, "painted_wooden_bench", HOUSE_POS + Vector3(-3.4, 0, 5.0), 0.0)
 	Props.place(self, "planter_box_01", HOUSE_POS + Vector3(3.6, 0, 4.6), 0.0)
+
+
+func sync_visuals() -> void:
+	gate.refresh()
+	for b in _blocks:
+		b.refresh()
+	var built := Game.farm_built()
+	_office_built.visible = built
+	_office_site.visible = not built
 
 
 func grass_blocked(p: Vector3) -> bool:
 	if absf(p.x - HOUSE_POS.x) < 5.3 and absf(p.z - HOUSE_POS.z) < 3.9:
 		return true
-	if absf(p.x) < 0.8 and p.z > HOUSE_POS.z + 3.0 and p.z < GATE_POS.z:
+	if absf(p.x) < 0.8 and p.z > HOUSE_POS.z + 3.0:
 		return true
-	for f in FIELD_POS:
-		if absf(p.x - f.x) < 4.0 and absf(p.z - f.z) < 3.5:
+	for b in FARM_BLOCKS:
+		if absf(p.x - b.x) < 6.4 and absf(p.z - b.z) < 2.8:
 			return true
+	if absf(p.x - FARM_OFFICE.x) < 3.4 and absf(p.z - FARM_OFFICE.z) < 2.4:
+		return true
 	return false
 
 
 func tree_blocked(p: Vector3) -> bool:
 	if absf(p.x - HOUSE_POS.x) < 7.5 and absf(p.z - HOUSE_POS.z) < 6.5:
 		return true
-	if p.distance_to(COUNTER_POS) < 4.5 or p.distance_to(SPAWN) < 4.0 or p.distance_to(GATE_POS) < 4.0:
+	if p.distance_to(COUNTER_POS) < 4.5 or p.distance_to(SPAWN) < 4.0 or p.distance_to(GATE_POS) < 4.5:
 		return true
 	if absf(p.x) < 1.6 and p.z > HOUSE_POS.z:
 		return true  # keep the path free
@@ -71,9 +88,85 @@ func tree_blocked(p: Vector3) -> bool:
 		return true  # plant bed
 	if p.x > 8.0 and p.x < 22.0 and p.z > -14.0 and p.z < 2.0:
 		return true  # machine yard
-	if p.x < -11.5 and p.z > -9.5 and p.z < 21.5:
-		return true  # fields
+	if p.x < -10.5 and p.z > -11.5:
+		return true  # tree factory
 	return false
+
+
+# ------------------------------------------------------------------ tree factory
+
+func _build_farm() -> void:
+	for i in FARM_BLOCKS.size():
+		var b := FarmBlock.new()
+		b.position = FARM_BLOCKS[i]
+		add_child(b)
+		b.build(i)
+		_blocks.append(b)
+	# office: an interactable kiosk; looks like a building site until the factory is bought
+	var office := Interactable.new()
+	office.position = FARM_OFFICE
+	office.hint_key = "HINT_FARM"
+	add_child(office)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(5.6, 3.0, 3.6)
+	cs.shape = shape
+	cs.position.y = 1.5
+	office.add_child(cs)
+	office.used.connect(func(_p: Node) -> void: level.hud.open_farm())
+	_office_site = Node3D.new()
+	office.add_child(_office_site)
+	Shapes.use("planks")
+	for i in 5:
+		Shapes.box(_office_site, Vector3(3.0, 0.12, 0.3), Color(0.82, 0.66, 0.45), Vector3(-0.8, 0.1 + i * 0.13, -0.6 + (i % 2) * 0.1), Vector3(0, 0.05 * i, 0))
+	Shapes.box(_office_site, Vector3(0.12, 1.8, 0.12), Color(0.55, 0.4, 0.25), Vector3(1.6, 0.9, 0.9))
+	Shapes.box(_office_site, Vector3(1.8, 1.0, 0.1), Color(0.97, 0.88, 0.62), Vector3(1.6, 1.9, 0.92))
+	Shapes.use("paint")
+	for k in 4:
+		Shapes.box(_office_site, Vector3(0.5, 0.7, 0.5), Color(1.0, 0.55, 0.15), Vector3(-2.4 + k * 1.6, 0.35, 1.6))
+		Shapes.box(_office_site, Vector3(0.52, 0.1, 0.52), Color(0.98, 0.98, 0.95), Vector3(-2.4 + k * 1.6, 0.5, 1.6))
+	Shapes.use("")
+	_office_built = Node3D.new()
+	office.add_child(_office_built)
+	# greenhouse: glass box in a green frame, a water tank and a sapling conveyor
+	Shapes.use("metal")
+	var frame := Color(0.22, 0.45, 0.3)
+	for x in [-2.6, 0.0, 2.6]:
+		for z in [-1.6, 1.6]:
+			Shapes.box(_office_built, Vector3(0.12, 2.6, 0.12), frame, Vector3(x, 1.3, z))
+	for z in [-1.6, 1.6]:
+		Shapes.box(_office_built, Vector3(5.4, 0.12, 0.12), frame, Vector3(0, 2.6, z))
+	Shapes.prism(_office_built, Vector3(3.4, 0.9, 5.4), frame.lightened(0.1), Vector3(0, 3.05, 0), Vector3(0, PI / 2, 0))
+	var glass := Shapes.box(_office_built, Vector3(5.2, 2.5, 3.1), Color(0.8, 0.95, 1.0), Vector3(0, 1.28, 0))
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(0.78, 0.95, 1.0, 0.22)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.roughness = 0.05
+	glass.material_override = gm
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Shapes.cyl(_office_built, 0.7, 0.7, 2.2, Color(0.35, 0.55, 0.75), Vector3(3.6, 1.1, -0.6), 14)
+	Shapes.use("planks")
+	for k in 3:
+		Shapes.box(_office_built, Vector3(4.4, 0.7, 0.7), Color(0.6, 0.44, 0.27), Vector3(0, 0.35, -0.9 + k * 0.9))
+	Shapes.use("")
+	for k in 9:
+		var leaf := Shapes.ball(_office_built, 0.2, Color(0.35, 0.68, 0.28), Vector3(-1.8 + (k % 5) * 0.9, 0.85, -0.9 + (k / 5) * 1.8))
+		leaf.material_override = Shapes.leaf_mat(Color(0.35, 0.68, 0.28), 2.0)
+	StaticBatcher.bake(_office_built)
+	StaticBatcher.bake(_office_site)
+	_office_sign = Shapes.label(office, tr("FARM_SIGN"), Vector3(0, 4.1, 0), 56, Color(0.85, 1.0, 0.7))
+	_office_sign.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	Game.farm_home = to_global(FARM_OFFICE + Vector3(-1.5, 0, 3.2))
+
+
+func _spawn_farm_trees() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = TREE_SEED + 7
+	var id := FARM_FIRST_ID
+	for i in FARM_BLOCKS.size():
+		for s in FarmBlock.spots():
+			add_tree(id, "farm", FARM_BLOCKS[i] + s, rng, i)
+			id += 1
 
 
 func _build_path() -> void:
@@ -159,22 +252,3 @@ func _build_house() -> void:
 	Shapes.use("")
 	# the door is the upgrade menu
 	add_house_door(HOUSE_POS + Vector3(0, 0, front + 0.5))
-
-
-func _build_fields() -> void:
-	for i in FIELD_POS.size():
-		var f := FieldPlot.new()
-		f.position = FIELD_POS[i]
-		add_child(f)
-		f.build(i)
-		_fields.append(f)
-
-
-func _spawn_field_trees() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = TREE_SEED + 7
-	for i in _fields.size():
-		var spots: Array[Vector3] = _fields[i].spots()
-		for k in spots.size():
-			var id := 1000 + i * 10 + k
-			add_tree(id, "sapling", spots[k], rng, i)

@@ -1,29 +1,24 @@
 class_name LevelBase
 extends Node3D
-## Shared code of every chapter area: sky, light and fog that follow the oxygen, the ground,
-## grass and hills, background forest, the rocket on the horizon, the player and HUD, and the
-## bridge between Game (simulation) and the 3D nodes (trees, robots, machines, plants).
-## A chapter script extends this and fills in build_level() and its layout values.
+## The open world of Part 1: every chapter is a zone on the same map (garden, then the park
+## behind its north gate, ...). This node builds the shared things (sky, light and fog that
+## follow the oxygen, hills, grass, background forest, the rocket on the horizon, player, HUD),
+## places the zones, and bridges Game (simulation) and the 3D nodes (trees, robots, machines).
 
 const HUD_SCENE := preload("res://src/ui/hud.gd")
 const GROUND_SHADER := preload("res://assets/shaders/ground.gdshader")
 const GRASS_SHADER := preload("res://assets/shaders/grass.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
 const GRASS_TEX := preload("res://assets/polyhaven/textures/grass_detail.png")
+const PARK_POS := Vector3(0, 0, 62)
+## Robots cross between garden and park through the gate corridor here.
+const ZONE_SPLIT_Z := 27.0
+const GRASS_CELL := 16.0
 
-# ---- layout, set by the chapter in _init()
-var chapter_number := 1
-var area_half := 26.0
-var spawn := Vector3(0, 0.2, 0)
-var spawn_yaw := PI
-var robot_home := Vector3.ZERO
-var yard_bench: Array = []
-var yard_sawmill: Array = []
-var cart_pos := Vector3.ZERO
-var plant_origin := Vector3.ZERO
-var tree_styles := {}
 var grass_color := Color(0.4, 0.6, 0.26)
-
+var zones: Array[Zone] = []
+var garden: GardenZone
+var park: ParkZone
 var player: Player
 var hud: Node
 var _env: Environment
@@ -34,24 +29,35 @@ var _robot_nodes: Array = []
 var _plant_nodes: Array = []
 var _machine_nodes: Array = []
 var _cart: Node3D
-var _gate: Interactable
-var _gate_door: Node3D
 var _breath_timer := 0.0
+var _pos_timer := 1.0
+var _bounds := Rect2()
 
 
 func _ready() -> void:
 	_build_environment()
-	_build_terrain()
 	Game.new_run(Game.slot)
-	Game.chapter = chapter_number
-	Game.robot_home = robot_home
-	build_level()
+	Game.zone_split_z = ZONE_SPLIT_Z
+	Game.zone_door = Vector3(0, 0, ZONE_SPLIT_Z)
+	Game.robot_home = GardenZone.COUNTER_POS + Vector3(-2.0, 0, -2.0)
+	garden = GardenZone.new()
+	park = ParkZone.new()
+	park.position = PARK_POS
+	for z in [garden, park]:
+		z.level = self
+		add_child(z)
+		zones.append(z)
+		z.build()
+	_bounds = Rect2(-46, -38, 92, 146)
+	_build_corridor()
+	_build_terrain()
 	_build_grass()
 	_build_background_forest()
 	_build_rocket()
 	if GameLaunch.continue_save:
 		Game.apply_save(Platform.load_game(Game.slot))
-		Game.chapter = chapter_number
+	elif GameLaunch.start_chapter > 1:
+		Game.chapter = GameLaunch.start_chapter  # dev: start with the later gates open
 	if GameLaunch.oxygen_override >= 0.0:
 		Game.oxygen = GameLaunch.oxygen_override
 	if GameLaunch.wood_override >= 0.0:
@@ -66,6 +72,8 @@ func _ready() -> void:
 			_tree_nodes[id].hide_locked()
 		elif not td["alive"]:
 			_tree_nodes[id].fell(Vector3.FORWARD, true)
+	for z in zones:
+		StaticBatcher.bake(z)
 	_spawn_player()
 	hud = HUD_SCENE.new()
 	add_child(hud)
@@ -78,34 +86,70 @@ func _ready() -> void:
 	Game.sold.connect(func(_m: float) -> void: Music.sfx("coin", -6.0))
 	Game.item_bought.connect(_on_item_bought)
 	Game.changed.connect(_sync_visual_counts)
-	Game.goal_reached.connect(_on_goal_reached)
+	Game.goal_reached.connect(func() -> void: Music.sfx("quest", -2.0))
+	Game.chapter_started.connect(_on_chapter_started)
 	Game.team_wiped.connect(func() -> void: hud.toast(tr("HUD_TEAM_WIPE") % int(Balance.get_value("oxygen.team_wipe_reset_to", 20))))
 	Game.start()
 	_sync_visual_counts()
-	_update_gate()
-	after_start()
+	for z in zones:
+		z.after_start()
 	Music.play("ambient")
 	if GameLaunch.autoshot:
 		_autoshot()
 
 
-## Chapter builds its buildings, props and trees here (Game.new_run already happened).
-func build_level() -> void:
-	pass
+func register_tree_node(id: int, t: ChopTree) -> void:
+	_tree_nodes[id] = t
 
 
-func after_start() -> void:
-	pass
+## Distance outside the nearest zone fence (negative = inside a zone).
+func outside_zones(p: Vector3) -> float:
+	var best := INF
+	for z in zones:
+		best = minf(best, z.outside(p))
+	return best
 
 
-## True where grass should not grow (buildings, paths, water).
-func grass_blocked(_p: Vector3) -> bool:
-	return false
+func _zone_at(p: Vector3, margin := 0.3) -> Zone:
+	for z in zones:
+		if z.outside(p) < margin:
+			return z
+	return null
 
 
-## Extra per-frame look for the chapter (q = oxygen 0..1).
-func chapter_process(_delta: float, _q: float) -> void:
-	pass
+func _in_corridor(p: Vector3, w := 1.6) -> bool:
+	return absf(p.x) < w and p.z > GardenZone.GARDEN_HALF - 1.0 and p.z < PARK_POS.z - ParkZone.HALF + 1.0
+
+
+func _grass_ok(p: Vector3) -> bool:
+	var z := _zone_at(p)
+	if z != null:
+		return not z.grass_blocked(z.to_local(p))
+	if _in_corridor(p):
+		return false
+	return outside_zones(p) < 12.0
+
+
+## Short stone path between the garden gate and the park entrance.
+func _build_corridor() -> void:
+	var holder := Node3D.new()
+	add_child(holder)
+	Shapes.use("stone")
+	var z0 := GardenZone.GARDEN_HALF - 0.5
+	var z1 := PARK_POS.z - ParkZone.HALF + 0.5
+	var z := z0
+	while z < z1:
+		Shapes.box(holder, Vector3(1.6, 0.08, 0.9), Color(0.72, 0.7, 0.66), Vector3(0, 0.04, z))
+		z += 1.0
+	Shapes.use("")
+	StaticBatcher.bake(holder)
+
+
+func _on_chapter_started(n: int) -> void:
+	Music.sfx("quest", -2.0)
+	for z in zones:
+		z.on_chapter_started(n)
+	_sync_visual_counts()
 
 
 # ------------------------------------------------------------------ environment
@@ -173,31 +217,34 @@ func _build_environment() -> void:
 		vp.use_debanding = true
 
 
-## Flat play area with rolling hills rising beyond it (decor; the fence keeps players inside).
+## Flat play area with rolling hills rising beyond the fences (decor only).
 func _build_terrain() -> void:
 	var noise := FastNoiseLite.new()
-	noise.seed = 1234 + chapter_number
+	noise.seed = 1235
 	noise.frequency = 0.012
-	var size := 420.0
-	var n := 140
+	var size := 560.0
+	var n := 160
+	var center := Vector3(0, 0, 35)
+	var verts := PackedVector3Array()
+	verts.resize((n + 1) * (n + 1))
+	for i in n + 1:
+		for k in n + 1:
+			var x := center.x - size / 2 + size * i / n
+			var z := center.z - size / 2 + size * k / n
+			var d := outside_zones(Vector3(x, 0, z)) - 10.0
+			var rise := smoothstep(0.0, 40.0, d)
+			var y := rise * (noise.get_noise_2d(x, z) * 9.0 + 7.0 + maxf(d, 0.0) * 0.08) - 0.02
+			verts[i * (n + 1) + k] = Vector3(x, y, z)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var height := func(x: float, z: float) -> float:
-		var d := maxf(absf(x), absf(z)) - (area_half + 10.0)
-		var rise := smoothstep(0.0, 40.0, d)
-		return rise * (noise.get_noise_2d(x, z) * 9.0 + 7.0 + d * 0.08) - 0.02
+	for v in verts:
+		st.add_vertex(v)
 	for i in n:
 		for k in n:
-			var x0 := -size / 2 + size * i / n
-			var z0 := -size / 2 + size * k / n
-			var x1 := -size / 2 + size * (i + 1) / n
-			var z1 := -size / 2 + size * (k + 1) / n
-			var a := Vector3(x0, height.call(x0, z0), z0)
-			var b := Vector3(x1, height.call(x1, z0), z0)
-			var c := Vector3(x1, height.call(x1, z1), z1)
-			var d := Vector3(x0, height.call(x0, z1), z1)
-			for p in [a, b, c, a, c, d]:
-				st.add_vertex(p)
+			var a := i * (n + 1) + k
+			var b := (i + 1) * (n + 1) + k
+			for idx in [a, b, b + 1, a, b + 1, a + 1]:
+				st.add_index(idx)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
@@ -208,19 +255,20 @@ func _build_terrain() -> void:
 	mat.set_shader_parameter("alt_color", grass_color.darkened(0.18))
 	mi.material_override = mat
 	add_child(mi)
-	Shapes.solid(self, Vector3(400, 1, 400), Vector3(0, -0.5, 0))
+	Shapes.solid(self, Vector3(800, 1, 800), Vector3(0, -0.5, 35))
 
 
+## Grass blades in 16 m chunks: each chunk is culled on its own and fades out with distance,
+## so the GPU only draws the grass around the player.
 func _build_grass() -> void:
-	# one blade = a curved tapered strip; UV.y = 1 at the tip (wind + colour)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var segs := 4
+	var segs := 3
 	var h := 0.26
 	var rows: Array = []
 	for i in segs + 1:
 		var t := float(i) / segs
-		var w := 0.032 * (1.0 - t * 0.92)
+		var w := 0.034 * (1.0 - t * 0.92)
 		var bend := t * t * 0.08
 		rows.append([Vector3(-w, t * h, bend), Vector3(w, t * h, bend), t])
 	for i in segs:
@@ -235,84 +283,101 @@ func _build_grass() -> void:
 	mat.shader = GRASS_SHADER
 	mat.set_shader_parameter("tip_color", grass_color.lightened(0.18))
 	mat.set_shader_parameter("root_color", grass_color.darkened(0.45))
-	var count: int = [35000, 80000, 140000][Settings.graphics]
+	var gfx := Settings.graphics
+	var density: float = [9.0, 15.0, 22.0][gfx]
+	var view: float = [38.0, 52.0, 68.0][gfx]
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7 + chapter_number
-	var half := area_half + 12.0
-	var xforms: Array[Transform3D] = []
-	var tries := 0
-	while xforms.size() < count and tries < count * 2:
-		tries += 1
-		# clumps: pick a centre, scatter a few blades around it
-		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
-		if grass_blocked(p):
+	rng.seed = 7
+	var cells := {}
+	var clumps := int(_bounds.get_area() * density / 4.0)
+	for i in clumps:
+		var p := Vector3(rng.randf_range(_bounds.position.x, _bounds.end.x), 0, rng.randf_range(_bounds.position.y, _bounds.end.y))
+		if not _grass_ok(p):
 			continue
+		var key := Vector2i(floori(p.x / GRASS_CELL), floori(p.z / GRASS_CELL))
+		if not cells.has(key):
+			cells[key] = []
+		var list: Array = cells[key]
 		for k in 4:
 			var q := p + Vector3(rng.randf_range(-0.25, 0.25), 0, rng.randf_range(-0.25, 0.25))
 			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1, rng.randf_range(0.55, 1.35), 1) * rng.randf_range(0.8, 1.15))
 			b = Basis(Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized(), rng.randf_range(0.0, 0.25)) * b
-			xforms.append(Transform3D(b, q))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = blade
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
-	# wild flowers: tiny cross-shaped heads on stems
+			list.append(Transform3D(b, q))
+	for key in cells:
+		var list: Array = cells[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = blade
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = view
+		mmi.visibility_range_end_margin = 4.0
+		add_child(mmi)
+	# wild flowers: tiny heads on stems, merged into a few meshes
 	var fl := Node3D.new()
 	add_child(fl)
 	var cols := [Color(1, 0.85, 0.3), Color(1, 0.5, 0.6), Color(0.97, 0.97, 1), Color(0.7, 0.5, 1), Color(1, 0.6, 0.25)]
-	for i in 90:
-		var p := Vector3(rng.randf_range(-area_half + 1, area_half - 1), 0, rng.randf_range(-area_half + 1, area_half - 1))
-		if grass_blocked(p):
+	var placed := 0
+	var tries := 0
+	while placed < 220 and tries < 3000:
+		tries += 1
+		var p := Vector3(rng.randf_range(_bounds.position.x, _bounds.end.x), 0, rng.randf_range(_bounds.position.y, _bounds.end.y))
+		if outside_zones(p) > -1.0 or not _grass_ok(p):
 			continue
-		var col: Color = cols[i % cols.size()]
+		placed += 1
+		var col: Color = cols[placed % cols.size()]
 		var hgt := rng.randf_range(0.2, 0.38)
 		Shapes.cyl(fl, 0.012, 0.015, hgt, Color(0.3, 0.55, 0.25), p + Vector3(0, hgt / 2, 0), 4)
 		for k in 5:
 			var a := k * TAU / 5
 			Shapes.ball(fl, 0.035, col, p + Vector3(cos(a) * 0.045, hgt, sin(a) * 0.045), 0.5)
 		Shapes.ball(fl, 0.03, Color(1, 0.8, 0.2), p + Vector3(0, hgt + 0.01, 0), 0.7)
+	StaticBatcher.bake(fl, view)
 
 
 func _build_background_forest() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 4242 + chapter_number
+	rng.seed = 4242
 	var holder := Node3D.new()
 	add_child(holder)
-	var count: int = [60, 110, 150][Settings.graphics]
-	var styles := tree_styles if not tree_styles.is_empty() else ChopTree.DEFAULT_STYLES
-	for i in count:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(area_half + 14.0, area_half + 75.0)
-		var p := Vector3(cos(a) * r, 0, sin(a) * r)
-		var d := maxf(absf(p.x), absf(p.z)) - (area_half + 10.0)
-		if d < 2.0:
+	var count: int = [80, 130, 180][Settings.graphics]
+	var styles := {"broad": 0.35, "pine": 0.35, "oak": 0.15, "birch": 0.15}
+	var outer := _bounds.grow(80.0)
+	var placed := 0
+	var tries := 0
+	while placed < count and tries < count * 30:
+		tries += 1
+		var p := Vector3(rng.randf_range(outer.position.x, outer.end.x), 0, rng.randf_range(outer.position.y, outer.end.y))
+		var d := outside_zones(p)
+		if d < 13.0 or d > 80.0:
 			continue
+		placed += 1
 		var t := Node3D.new()
 		t.position = p + Vector3(0, -0.3, 0)
 		t.rotation.y = rng.randf() * TAU
 		holder.add_child(t)
 		TreeArt.build(t, TreeArt.random_style(rng, styles), rng.randf_range(6.0, 12.0), rng, 0.3)
-	# rocks on the hills
 	Shapes.use("stone")
-	for i in 30:
-		var a := rng.randf() * TAU
-		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(area_half + 6.0, area_half + 40.0)
+	for i in 40:
+		var p := Vector3(rng.randf_range(outer.position.x, outer.end.x), 0, rng.randf_range(outer.position.y, outer.end.y))
+		var d := outside_zones(p)
+		if d < 6.0 or d > 45.0:
+			continue
 		var rock := Shapes.ball(holder, rng.randf_range(0.6, 1.6), Color(0.6, 0.58, 0.54), p, 0.6)
 		rock.rotation = Vector3(rng.randf(), rng.randf() * TAU, rng.randf())
 	Shapes.use("")
+	StaticBatcher.bake(holder)
 
 
 ## The rocket on the horizon: the long-term goal is always visible.
 func _build_rocket() -> void:
 	var rocket := Node3D.new()
-	rocket.position = Vector3(70, 0, 150)
+	rocket.position = Vector3(85, 0, 200)
 	add_child(rocket)
 	Shapes.use("metal")
 	Shapes.box(rocket, Vector3(14, 1, 14), Color(0.6, 0.6, 0.62), Vector3(0, 0.5, 0))
@@ -321,182 +386,24 @@ func _build_rocket() -> void:
 			Shapes.box(rocket, Vector3(0.6, 34, 0.6), Color(0.85, 0.45, 0.2), Vector3(x, 17, z))
 	Shapes.cyl(rocket, 2.6, 2.6, 16, Color(0.92, 0.92, 0.95), Vector3(0, 9, 0), 16)
 	Shapes.use("")
+	StaticBatcher.bake(rocket)
 	Shapes.label(rocket, "?", Vector3(0, 24, 0), 600, Color(1, 1, 1, 0.8)).billboard = BaseMaterial3D.BILLBOARD_ENABLED
-
-
-# ------------------------------------------------------------------ building helpers
-
-## Spawns `count` choppable trees in the rect (centre, half sizes), avoiding blocked().
-func spawn_trees(first_id: int, count: int, center: Vector3, half: Vector2, seed_value: int, kinds: Dictionary, min_gap := 3.2) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var placed: Array[Vector3] = []
-	for t in _tree_nodes.values():
-		placed.append(t.position)
-	var id := first_id
-	var attempts := 0
-	while id < first_id + count and attempts < 8000:
-		attempts += 1
-		var p := center + Vector3(rng.randf_range(-half.x, half.x), 0, rng.randf_range(-half.y, half.y))
-		if tree_blocked(p):
-			continue
-		var close := false
-		for q in placed:
-			if p.distance_to(q) < min_gap:
-				close = true
-				break
-		if close:
-			continue
-		var kind := TreeArt.random_style(rng, kinds)
-		add_tree(id, kind, p, rng)
-		placed.append(p)
-		id += 1
-
-
-func add_tree(id: int, kind: String, p: Vector3, rng: RandomNumberGenerator, field := -1) -> ChopTree:
-	var t := ChopTree.new()
-	t.position = p
-	add_child(t)
-	t.setup(id, kind, rng, tree_styles)
-	_tree_nodes[id] = t
-	Game.register_tree(id, kind, p, field)
-	return t
-
-
-## Chapter decides where trees can't stand.
-func tree_blocked(_p: Vector3) -> bool:
-	return false
-
-
-func build_market(pos: Vector3, rot_y: float) -> Interactable:
-	var c := Interactable.new()
-	c.position = pos
-	c.rotation.y = rot_y
-	c.hint_key = "HINT_SHOP"
-	add_child(c)
-	var cs := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(3.2, 1.1, 1.2)
-	cs.shape = shape
-	cs.position.y = 0.55
-	c.add_child(cs)
-	Shapes.use("planks")
-	Shapes.box(c, Vector3(3.2, 1.0, 1.2), Color(0.78, 0.55, 0.33), Vector3(0, 0.5, 0))
-	Shapes.box(c, Vector3(3.4, 0.1, 1.4), Color(0.92, 0.8, 0.58), Vector3(0, 1.05, 0))
-	for x in [-1.5, 1.5]:
-		Shapes.box(c, Vector3(0.14, 2.8, 0.14), Color(0.55, 0.38, 0.22), Vector3(x, 1.4, -0.5))
-		Shapes.box(c, Vector3(0.14, 2.5, 0.14), Color(0.55, 0.38, 0.22), Vector3(x, 1.25, 0.6))
-	# price board with chalk lines
-	Shapes.box(c, Vector3(2.2, 0.8, 0.08), Color(0.2, 0.27, 0.22), Vector3(0, 2.2, -0.55))
-	Shapes.use("")
-	for k in 3:
-		Shapes.box(c, Vector3(1.4 - k * 0.3, 0.04, 0.01), Color(0.92, 0.92, 0.85), Vector3(-0.2, 2.4 - k * 0.18, -0.5))
-	# striped cloth awning
-	Shapes.use("cloth")
-	for i in 6:
-		var stripe := Color(0.92, 0.32, 0.28) if i % 2 == 0 else Color(0.98, 0.95, 0.9)
-		Shapes.box(c, Vector3(0.6, 0.06, 1.9), stripe, Vector3(-1.5 + 0.6 * i, 2.85, 0.15), Vector3(0.22, 0, 0))
-		Shapes.cyl(c, 0.3, 0.3, 0.06, stripe, Vector3(-1.5 + 0.6 * i, 2.62, 1.08), 12).rotation.x = PI / 2
-	# crates with goods
-	Shapes.use("planks")
-	for k in 3:
-		Shapes.box(c, Vector3(0.6, 0.5, 0.6), Color(0.72, 0.52, 0.3), Vector3(-2.2 - (k % 2) * 0.1, 0.25 + (k / 2) * 0.5, 0.4 - k * 0.35))
-	Shapes.use("bark")
-	Shapes.cyl(c, 0.15, 0.15, 0.6, Color(0.55, 0.36, 0.2), Vector3(-0.9, 1.25, 0.1), 10).rotation.z = PI / 2
-	Shapes.cyl(c, 0.12, 0.12, 0.5, Color(0.6, 0.4, 0.22), Vector3(-0.8, 1.42, 0.1), 10).rotation.z = PI / 2
-	Shapes.use("planks")
-	for k in 4:
-		Shapes.box(c, Vector3(0.9, 0.06, 0.22), Color(0.93, 0.78, 0.55), Vector3(0.7, 1.14 + k * 0.07, 0.1))
-	Shapes.use("")
-	Shapes.label(c, tr("SHOP_TITLE").to_upper(), Vector3(0, 3.4, 0), 72, Color(1, 0.95, 0.7)).billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	c.used.connect(func(_p: Node) -> void: hud.open_market())
-	return c
-
-
-## Invisible [E] target in front of a door that opens the upgrades (house) menu.
-func add_house_door(pos: Vector3, rot_y := 0.0) -> Interactable:
-	var door := Interactable.new()
-	door.hint_key = "HINT_HOUSE"
-	door.position = pos
-	door.rotation.y = rot_y
-	var cs := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.6, 2.4, 0.6)
-	cs.shape = shape
-	cs.position.y = 1.2
-	door.add_child(cs)
-	add_child(door)
-	door.used.connect(func(_p: Node) -> void: hud.open_house())
-	return door
-
-
-## A wooden fence along a straight line (posts + two rails + collision).
-func build_fence(a: Vector3, b: Vector3, col := Color(0.86, 0.75, 0.55), skip_near := Vector3(INF, 0, INF), skip_r := 2.2) -> void:
-	var f := Node3D.new()
-	add_child(f)
-	Shapes.use("planks")
-	var length := a.distance_to(b)
-	var n := maxi(1, int(length / 2.0))
-	for i in n + 1:
-		var p := a.lerp(b, float(i) / n)
-		if p.distance_to(skip_near) < skip_r:
-			continue
-		Shapes.box(f, Vector3(0.16, 1.2, 0.16), col, p + Vector3(0, 0.6, 0))
-		Shapes.box(f, Vector3(0.2, 0.06, 0.2), col.lightened(0.1), p + Vector3(0, 1.22, 0))
-	var dir := (b - a).normalized()
-	var rot := Vector3(0, atan2(-dir.z, dir.x), 0)
-	var segments := [[a, b]]
-	if skip_near.x != INF:
-		var t := clampf((skip_near - a).dot(dir), 0.0, length)
-		segments = [[a, a + dir * maxf(t - skip_r + 0.2, 0.0)], [a + dir * minf(t + skip_r - 0.2, length), b]]
-	for seg in segments:
-		var s0: Vector3 = seg[0]
-		var s1: Vector3 = seg[1]
-		var l := s0.distance_to(s1)
-		if l < 0.2:
-			continue
-		var m := (s0 + s1) / 2
-		for y in [0.45, 0.95]:
-			Shapes.box(f, Vector3(l, 0.11, 0.05), col, m + Vector3(0, y, 0), rot)
-		Shapes.solid(f, Vector3(l, 2.5, 0.4), m + Vector3(0, 1.25, 0), rot)
-	Shapes.use("")
-
-
-## Gate that finishes the chapter once the goal is met.
-func build_gate(pos: Vector3, label_key: String, col := Color(0.86, 0.75, 0.55)) -> void:
-	_gate = Interactable.new()
-	_gate.position = pos
-	_gate.hint_key = "HINT_GATE_LOCKED"
-	var cs := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(4, 2.5, 0.4)
-	cs.shape = shape
-	cs.position.y = 1.25
-	_gate.add_child(cs)
-	add_child(_gate)
-	Shapes.use("planks")
-	for x in [-2.0, 2.0]:
-		Shapes.box(_gate, Vector3(0.3, 2.6, 0.3), col.darkened(0.2), Vector3(x, 1.3, 0))
-	Shapes.box(_gate, Vector3(4.3, 0.3, 0.3), col.darkened(0.2), Vector3(0, 2.6, 0))
-	Shapes.use("")
-	Shapes.label(_gate, tr(label_key), Vector3(0, 3.1, 0.2), 48)
-	_gate_door = Node3D.new()
-	_gate.add_child(_gate_door)
-	Shapes.use("planks")
-	for i in 6:
-		Shapes.box(_gate_door, Vector3(0.5, 1.6, 0.08), col, Vector3(-1.5 + i * 0.6, 0.9, 0))
-	Shapes.use("")
-	_gate.used.connect(func(_p: Node) -> void:
-		if Game.goal_met():
-			Game.request_finish_chapter())
 
 
 func _spawn_player() -> void:
 	player = Player.new()
+	var spawn := GardenZone.SPAWN
+	var yaw := PI
+	var saved := Game.player_pos
+	if saved != Vector3.INF:
+		var z := _zone_at(saved, 0.0)
+		if z != null and Game.zone_open(z.number) or _in_corridor(saved, 2.0) and Game.zone_open(2):
+			spawn = saved + Vector3(0, 0.3, 0)
+			yaw = Game.player_yaw
 	player.spawn_point = spawn
 	add_child(player)
 	player.global_position = spawn
-	player.rotation.y = spawn_yaw
+	player.rotation.y = yaw
 
 
 # ------------------------------------------------------------------ events
@@ -535,11 +442,6 @@ func _on_item_bought(_item_id: String, _peer: int) -> void:
 	_sync_visual_counts()
 
 
-func _on_goal_reached() -> void:
-	Music.sfx("quest", -2.0)
-	_update_gate()
-
-
 func _sync_visual_counts() -> void:
 	while _robot_nodes.size() < Game.robots.size():
 		var r := RobotWorker.new()
@@ -552,7 +454,7 @@ func _sync_visual_counts() -> void:
 	while _plant_nodes.size() < plants:
 		var i := _plant_nodes.size()
 		var p := PottedPlant.new()
-		p.position = plant_origin + Vector3((i % 6) * 1.2, 0, (i / 6) * 1.2)
+		p.position = GardenZone.PLANT_ORIGIN + Vector3((i % 6) * 1.2, 0, (i / 6) * 1.2)
 		add_child(p)
 		_plant_nodes.append(p)
 	while _machine_nodes.size() < Game.machines.size():
@@ -562,7 +464,7 @@ func _sync_visual_counts() -> void:
 		for k in i:
 			if Game.machines[k]["type"] == type:
 				slot += 1
-		var spots: Array = yard_bench if type == "bench" else yard_sawmill
+		var spots: Array = GardenZone.YARD_BENCH if type == "bench" else GardenZone.YARD_SAWMILL
 		var mn := MachineNode.new()
 		mn.position = spots[mini(slot, spots.size() - 1)]
 		mn.rotation.y = -PI / 2
@@ -571,18 +473,13 @@ func _sync_visual_counts() -> void:
 		_machine_nodes.append(mn)
 	if Game.level("cart") > 0 and _cart == null:
 		_cart = _build_cart()
-	sync_extra()
-	_update_gate()
-
-
-## Chapter-specific visuals that follow Game state (e.g. moss tanks).
-func sync_extra() -> void:
-	pass
+	for z in zones:
+		z.sync_visuals()
 
 
 func _build_cart() -> Node3D:
 	var c := Node3D.new()
-	c.position = cart_pos
+	c.position = GardenZone.CART_POS
 	c.rotation.y = 0.4
 	add_child(c)
 	Shapes.use("planks")
@@ -598,15 +495,6 @@ func _build_cart() -> Node3D:
 	c.scale = Vector3.ONE * 0.01
 	create_tween().tween_property(c, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	return c
-
-
-func _update_gate() -> void:
-	if _gate == null:
-		return
-	var open := Game.goal_met()
-	_gate.hint_key = "HINT_GATE" if open else "HINT_GATE_LOCKED"
-	if _gate_door:
-		_gate_door.visible = not open
 
 
 func _float_text(text: String, pos: Vector3, col := Color(1, 0.92, 0.45)) -> void:
@@ -638,7 +526,13 @@ func _process(delta: float) -> void:
 	_env.ambient_light_energy = lerpf(1.0, 0.7, bad)
 	RenderingServer.global_shader_parameter_set("air_health", smoothstep(0.1, 0.6, q))
 	Music.set_air_quality((Game.oxygen - 10.0) / 60.0)
-	chapter_process(delta, q)
+	for z in zones:
+		z.zone_process(delta, q)
+	_pos_timer -= delta
+	if _pos_timer <= 0.0 and player:
+		_pos_timer = 1.0
+		Game.player_pos = player.global_position
+		Game.player_yaw = player.rotation.y
 	if Game.oxygen < 30.0 and not Game.local_player().get("downed", false):
 		_breath_timer -= delta
 		if _breath_timer <= 0.0:
@@ -652,6 +546,20 @@ func _exit_tree() -> void:
 
 
 func _autoshot() -> void:
+	if GameLaunch.dev_setup == "farm":
+		Game.money = 50000.0
+		for id in ["tree_farm", "farm_plot", "robot", "robot", "robot", "robot", "robot", "bench", "sawmill", "potted_plant", "potted_plant"]:
+			Game.request_buy(id)
+		Game.request_assign(1)
+		Game.request_assign(1)
+		Game.request_assign(1)
+		Game.money = 1234.0
+	if GameLaunch.dev_ui == "farm":
+		await get_tree().create_timer(0.5).timeout
+		hud.open_farm()
+	elif GameLaunch.dev_ui == "zone":
+		await get_tree().create_timer(0.5).timeout
+		hud._show_zone_opened(2)
 	if GameLaunch.open_shop:
 		await get_tree().create_timer(0.5).timeout
 		hud.open_market()
@@ -662,31 +570,22 @@ func _autoshot() -> void:
 		player.global_position = GameLaunch.shot_pos
 		player.rotation.y = GameLaunch.shot_yaw
 	await get_tree().create_timer(3.0).timeout
+	if GameLaunch.bench:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		await get_tree().create_timer(0.5).timeout
+		var frames := 0
+		var t0 := Time.get_ticks_usec()
+		while Time.get_ticks_usec() - t0 < 4000000:
+			await get_tree().process_frame
+			frames += 1
+		var secs := (Time.get_ticks_usec() - t0) / 1000000.0
+		print("BENCH fps=%.1f draws=%d objects=%d prims=%d nodes=%d" % [frames / secs,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+			get_tree().get_node_count()])
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(GameLaunch.autoshot)
 	get_tree().quit()
 
 
-## Scatters ready-made shrubs, ferns, mossy rocks and stumps over free grass.
-func scatter_nature(count: int, seed_value: int, half: float) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var holder := Node3D.new()
-	add_child(holder)
-	var placed := 0
-	var tries := 0
-	while placed < count and tries < count * 20:
-		tries += 1
-		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
-		if tree_blocked(p) or grass_blocked(p):
-			continue
-		var close := false
-		for t in _tree_nodes.values():
-			if p.distance_to(t.position) < 1.6:
-				close = true
-				break
-		if close:
-			continue
-		var name: String = Props.NATURE[rng.randi() % Props.NATURE.size()]
-		Props.place(holder, name, p, rng.randf() * TAU, rng.randf_range(0.8, 1.3))
-		placed += 1

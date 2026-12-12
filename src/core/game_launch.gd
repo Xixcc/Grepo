@@ -17,13 +17,19 @@ static var shot_pos := Vector3.INF
 static var shot_yaw := 0.0
 ## Dev/test: --chapter=N starts a new game directly in chapter N.
 static var start_chapter := 0
+## Dev/test: --bench prints fps / draw calls before the screenshot.
+static var bench := false
+## Dev/test: --setup=farm buys the factory and robots; --ui=farm|zone opens that window.
+static var dev_setup := ""
+static var dev_ui := ""
 
 
-const LEVEL_SCENES := {1: "res://scenes/game.tscn", 2: "res://scenes/park.tscn"}
+## Every chapter lives on the same open map.
+const WORLD_SCENE := "res://scenes/game.tscn"
 
 
-static func scene_for(chapter: int) -> String:
-	return LEVEL_SCENES.get(chapter, LEVEL_SCENES[1])
+static func scene_for(_chapter: int) -> String:
+	return WORLD_SCENE
 
 
 static func parse_cmdline() -> void:
@@ -36,6 +42,12 @@ static func parse_cmdline() -> void:
 			open_shop = true
 		elif arg.begins_with("--money="):
 			money_override = float(arg.get_slice("=", 1))
+		elif arg.begins_with("--setup="):
+			dev_setup = arg.get_slice("=", 1)
+		elif arg.begins_with("--ui="):
+			dev_ui = arg.get_slice("=", 1)
+		elif arg == "--bench":
+			bench = true
 		elif arg == "--house":
 			open_house = true
 		elif arg.begins_with("--pos="):

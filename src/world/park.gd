@@ -1,7 +1,8 @@
-extends LevelBase
-## Chapter 2: the neighbourhood park. Same economy as the garden, plus seeds: felled trees drop
-## them, and planting them in the beds grows protected trees. Goal: plant saplings and reach
-## the wood target while keeping the air breathable.
+class_name ParkZone
+extends Zone
+## Chapter 2: the neighbourhood park, right behind the garden's north gate. Tougher trees that
+## give much more wood, plus seeds: felled trees drop them, and planting them in the beds grows
+## protected trees. Goal: plant saplings and reach the wood target while keeping the air clean.
 
 const HALF := 34.0
 const TREE_SEED := 20261214
@@ -14,28 +15,23 @@ const GATE_IN := Vector3(0, 0, -HALF)
 const GATE_OUT := Vector3(0, 0, HALF)
 const BEDS := [Vector3(-15, 0, 10), Vector3(15, 0, 10), Vector3(-15, 0, -9), Vector3(15, 0, -9)]
 const MOSS_ORIGIN := Vector3(-24, 0, -16)
+const ENTRANCE := Vector3(0, 0, -HALF + 4.0)
+const FIRST_TREE_ID := 100
 const WATER_SHADER := preload("res://assets/shaders/water.gdshader")
 
 var _moss_nodes: Array = []
 var _plots: Array = []
 var _spray: CPUParticles3D
+var gate: ZoneGate
 
 
 func _init() -> void:
-	chapter_number = 2
-	area_half = HALF
-	spawn = Vector3(0, 0.2, -HALF + 4.0)
-	spawn_yaw = PI
-	robot_home = KIOSK_POS + Vector3(3, 0, 3)
-	yard_bench = [Vector3(21, 0, -28), Vector3(21, 0, -24), Vector3(21, 0, -20)]
-	yard_sawmill = [Vector3(28, 0, -27), Vector3(28, 0, -21)]
-	cart_pos = Vector3(14, 0, -21)
-	plant_origin = Vector3(-8, 0, -29)
-	grass_color = Color(0.36, 0.58, 0.24)
+	number = 2
+	half = Vector2(HALF, HALF)
 	tree_styles = {"broad": 0.3, "oak": 0.25, "birch": 0.25, "poplar": 0.1, "pine": 0.1}
 
 
-func build_level() -> void:
+func build() -> void:
 	_build_paths_and_plaza()
 	_build_lodge()
 	build_market(KIOSK_POS, PI)
@@ -45,12 +41,15 @@ func build_level() -> void:
 	_iron_fence(Vector3(-HALF, 0, -HALF), Vector3(-HALF, 0, HALF), col)
 	_iron_fence(Vector3(HALF, 0, -HALF), Vector3(HALF, 0, HALF), col)
 	_entrance_arch(GATE_IN)
-	build_gate(GATE_OUT, "GATE_LABEL_2", Color(0.5, 0.55, 0.5))
+	gate = ZoneGate.new()
+	gate.position = GATE_OUT
+	add_child(gate)
+	gate.build(3, "GATE_LABEL_CITY", Color(0.3, 0.38, 0.34), true)
 	_build_beds()
 	_build_furniture()
 	_build_playground(Vector3(24, 0, 22))
-	spawn_trees(0, TREE_COUNT, Vector3.ZERO, Vector2(HALF - 2.5, HALF - 2.5), TREE_SEED, {"small": 0.35, "medium": 0.45, "big": 0.2}, 3.4)
-	scatter_nature(44, 777, HALF - 2.0)
+	spawn_trees(FIRST_TREE_ID, TREE_COUNT, Vector3.ZERO, Vector2(HALF - 2.5, HALF - 2.5), TREE_SEED, {"small": 0.35, "medium": 0.45, "big": 0.2}, 3.4)
+	scatter_nature(36, 777, HALF - 2.0)
 	for k in 3:
 		Props.place(self, "planter_box_01", LODGE_POS + Vector3(2.2 + k * 1.4, 0, 4.2), 0.0)
 	Props.place(self, "dead_tree_trunk", Vector3(-26, 0, 24), 0.7)
@@ -59,8 +58,6 @@ func build_level() -> void:
 func after_start() -> void:
 	for plot in _plots:
 		plot._refresh(false)
-	if not GameLaunch.continue_save or Game.planted == 0 and Game.trees_cut == 0:
-		hud.toast(tr("PARK_WELCOME"), Color(0.75, 1.0, 0.55))
 
 
 func _on_path(p: Vector3, margin := 0.0) -> bool:
@@ -88,14 +85,10 @@ func tree_blocked(p: Vector3) -> bool:
 		return true
 	if absf(p.x - LODGE_POS.x) < 6.5 and absf(p.z - LODGE_POS.z) < 6.0:
 		return true
-	if p.distance_to(KIOSK_POS) < 5.0 or p.distance_to(spawn) < 4.0:
+	if p.distance_to(KIOSK_POS) < 5.0 or p.distance_to(ENTRANCE) < 4.0 or p.distance_to(GATE_OUT) < 4.5:
 		return true
-	if p.x > 11.0 and p.z < -15.0:
-		return true  # machine yard
 	if p.x < -19.0 and p.z > -21.0 and p.z < -11.0:
 		return true  # moss tanks
-	if absf(p.x - plant_origin.x - 3.0) < 4.5 and absf(p.z - plant_origin.z) < 2.5:
-		return true  # potted plants
 	for b in BEDS:
 		if absf(p.x - b.x) < 5.5 and absf(p.z - b.z) < 4.5:
 			return true
@@ -285,7 +278,7 @@ func _build_beds() -> void:
 			var plot := PlantPlot.new()
 			plot.position = pos
 			add_child(plot)
-			Game.register_plot(pos)
+			Game.register_plot(to_global(pos))
 			plot.build(idx)
 			_plots.append(plot)
 			idx += 1
@@ -377,7 +370,8 @@ func _build_playground(c: Vector3) -> void:
 
 # ------------------------------------------------------------------ moss tanks
 
-func sync_extra() -> void:
+func sync_visuals() -> void:
+	gate.refresh()
 	while _moss_nodes.size() < Game.level("moss_tank"):
 		var i := _moss_nodes.size()
 		var t := Node3D.new()
@@ -403,5 +397,5 @@ func sync_extra() -> void:
 		_moss_nodes.append(t)
 
 
-func chapter_process(_delta: float, q: float) -> void:
-	_spray.emitting = q > 0.25
+func zone_process(_delta: float, q: float) -> void:
+	_spray.emitting = q > 0.25 and Game.zone_open(number)

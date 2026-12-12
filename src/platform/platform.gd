@@ -14,6 +14,7 @@ const ACHIEVEMENTS := {
 	"chapter2": "ACH_CHAPTER2",
 	"clean_air": "ACH_CLEAN_AIR",
 	"passed_out": "ACH_PASSED_OUT",
+	"tree_farm": "ACH_TREE_FARM",
 }
 
 var backend: PlatformBackend

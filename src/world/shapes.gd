@@ -15,6 +15,8 @@ const LEAF_TEXTURES := {
 
 ## Wind-swaying leaf material (cached per colour). tex = "" (solid volume), "leaves" or "needles" (cards).
 static func leaf_mat(color: Color, height_ref := 4.0, tex := "") -> ShaderMaterial:
+	height_ref = maxf(1.0, roundf(height_ref))
+	color = Color(snappedf(color.r, 1.0 / 48.0), snappedf(color.g, 1.0 / 48.0), snappedf(color.b, 1.0 / 48.0), color.a)
 	var key := "%s_%s_%s" % [color.to_html(), height_ref, tex]
 	if _leaf_materials.has(key):
 		return _leaf_materials[key]
@@ -63,6 +65,8 @@ static func use(kind: String) -> void:
 static func mat(color: Color, kind := "") -> ShaderMaterial:
 	if kind == "":
 		kind = current_kind
+	# snap colours a little so near-identical props share one material (and get batched)
+	color = Color(snappedf(color.r, 1.0 / 48.0), snappedf(color.g, 1.0 / 48.0), snappedf(color.b, 1.0 / 48.0), color.a)
 	var key := "%s_%s" % [color.to_html(), kind]
 	if _materials.has(key):
 		return _materials[key]

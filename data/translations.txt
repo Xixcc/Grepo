@@ -45,7 +45,7 @@ TREE_INFO	%s · vuruş başına %s odun	%s · %s wood per hit
 SHOP_TITLE	Pazar	Market
 SHOP_CLOSE	Kapat [E]	Close [E]
 SHOP_BRANCH_TOOLS	Aletler	Tools
-SHOP_BRANCH_WORKERS	Otomasyon	Automation
+SHOP_BRANCH_WORKERS	Robotlar	Robots
 SHOP_BRANCH_OXYGEN	Oksijen	Oxygen
 SHOP_BUY	Al	Buy
 SHOP_OWNED	Sende var	Owned
@@ -71,7 +71,7 @@ ACH_FIRST_TREE	İlk kıymık	First splinter
 ACH_IRON_AXE	Demir çağı	Iron age
 ACH_FIRST_ROBOT	Yardımcı eller	Helping hands
 ACH_GREEN_THUMB	Yeşil parmak	Green thumb
-ACH_CHAPTER1	Bahçe temiz	Garden cleared
+ACH_CHAPTER1	Kapılar açılıyor	Gates are opening
 ACH_CLEAN_AIR	Derin nefes	Deep breath
 ACH_PASSED_OUT	Biraz fazla kestik	Cut a bit too much
 CONTROLS_HINT	WASD yürü · Shift koş · Sol tık kes · E: pazar, ev, makine · Esc menü	WASD move · Shift sprint · Left click chop · E: market, house, machine · Esc menu
@@ -91,13 +91,13 @@ QUEST_PLANT_3	3 saksı bitkisine ulaş	Own 3 potted plants
 QUEST_AIR_80	Oksijeni %80'e çıkar	Raise oxygen to 80%
 QUEST_TREES_16	%d ağaç kes	Cut %d trees
 QUEST_ROBOT_3	3 robot işçiye ulaş	Own 3 robot workers
-QUEST_GOAL	Bahçeyi temizle ve kapıdan geç	Clear the garden and walk through the gate
+QUEST_GOAL	Park kapısı için para biriktir (oksijen %50+)	Save up for the park gate (air 50%+)
 HINT_HOUSE	[E] Eve gir: geliştirmeler	[E] Enter house: upgrades
 HINT_MACHINE	[E] Odun koy (elinde %s odun)	[E] Load wood (you have %s)
 HOUSE_SIGN	EV	HOME
-HOUSE_TITLE	Ev: geliştirmeler	Home: upgrades
-HOUSE_INTRO	Kendini ve aletlerini geliştir. Hepsi para ile alınır.	Improve yourself and your tools. Everything costs money.
-MARKET_INTRO	Odununu sat ya da önce makinede işleyip daha pahalıya sat. Otomasyon, makine ve tarla buradan alınır.	Sell your wood, or process it in a machine first to sell for more. Automation, machines and land are bought here.
+HOUSE_TITLE	Ev	House
+HOUSE_INTRO	Kendini ve aletlerini geliştir.	Improve yourself and your tools.
+MARKET_INTRO	Odununu sat, robot, makine ve fabrika al.	Sell wood, buy robots, machines and the factory.
 CURRENCY	para	coins
 CURRENCY_NAME	Para	Coins
 HUD_SPEED	hız %%%d	speed %d%%
@@ -105,7 +105,7 @@ PRODUCT_WOOD	Odun	Wood
 PRODUCT_PLANK	Kereste	Planks
 PRODUCT_FINE_PLANK	Cilalı kereste	Fine planks
 SHOP_BRANCH_SELL	Satış	Sell
-SHOP_BRANCH_MACHINES	Makineler: odunun değerini artırır	Machines: raise the value of wood
+SHOP_BRANCH_MACHINES	Makineler	Machines
 SHOP_BRANCH_LAND	Tarlalar	Fields
 SHOP_BRANCH_BODY	Beden	Body
 SHOP_BRANCH_TRADE	Ticaret	Trade
@@ -142,8 +142,8 @@ STAT_CART	Her %d saniyede satar · %%%d komisyon	Sells every %d seconds · %d%% 
 STAT_MACHINE	Odun %s → ürün %s %s · dakikada %s ürün · dakikada +%s %s kâr · %d odun alır	Wood %s → product %s %s · %s products per minute · +%s %s profit per minute · holds %d wood
 STAT_PLANT	Oksijen %s/sn	Oxygen %s/s
 STAT_FIELD	%d fidan · %d saniyede yeniden büyür	%d saplings · regrow in %d seconds
-STAT_AXE	Hasar ×%s · odun ×%s	Damage ×%s · wood ×%s
-STAT_SHARPEN	Her seviye +%%%d odun	+%d%% wood per level
+STAT_AXE	Vuruş hasarı %s (şu an %s) · ağaç başına %s odun (şu an %s)	Hit damage %s (now %s) · %s wood per tree (now %s)
+STAT_SHARPEN	Her seviye +%%%d odun · ağaç başına şu an %s	+%d%% wood per level · now %s per tree
 STAT_BOOTS	Her seviye +%%%d hız	+%d%% speed per level
 STAT_LUNGS	Her seviye kötü hava cezasını %%%d azaltır	Each level cuts bad-air penalties by %d%%
 STAT_HAGGLE	Her seviye satışlara +%%%d	+%d%% on sales per level
@@ -209,3 +209,58 @@ QUEST_SOW_8	%d fidan dik	Plant %d saplings
 QUEST_CHAINSAW	Kulübeden motorlu testereyi al	Get the chainsaw at the lodge
 QUEST_AIR_80_PARK	Parkta oksijeni %80'e çıkar	Raise oxygen to 80% in the park
 QUEST_GOAL_PARK	Hedefi tamamla ve güney kapısından geç	Finish the goal and walk through the south gate
+HINT_GATE_SOON	Bu bölge henüz yapım aşamasında	This area is still being built
+HINT_GATE_BUY	[E] Kapıyı satın al ve aç: %s %s	[E] Buy and open the gate: %s %s
+HINT_GATE_AIR	Kapı için oksijen en az %%%d olmalı	The air must be at least %d%% to open the gate
+HINT_GATE_MONEY	Kapıyı açmak için %s %s gerekiyor	Opening the gate costs %s %s
+GATE_SOON	Yakında	Coming soon
+GATE_LABEL_PARK	→ Mahalle parkı	→ Neighbourhood park
+GATE_LABEL_CITY	→ Şehir bahçesi	→ City garden
+FARM_FOR_SALE	Fabrika arazisi	Factory plot
+FARM_SIGN	AĞAÇ FABRİKASI	TREE FACTORY
+HINT_FARM	[E] Ağaç fabrikası: robot ata, geliştir	[E] Tree factory: assign robots, upgrade
+FARM_TITLE	Ağaç fabrikası	Tree factory
+FARM_INTRO	Buradaki ağaçlar kesildikçe yeniden büyür. Robotları buraya ata, durmadan odun getirsinler.	Trees here grow back after every cut. Assign robots and they bring in wood non-stop.
+FARM_READY	Kesilmeye hazır ağaç	Trees ready to cut
+FARM_REGROW	Yeniden büyüme	Regrow time
+FARM_OUTPUT	Tahmini üretim	Estimated output
+FARM_IDLE	Fabrika dışındaki robotlar	Robots outside the factory
+FARM_WORKERS	Fabrikadaki robotlar	Factory robots
+FARM_PER_MIN	~%s odun/dk	~%s wood/min
+UNIT_SECONDS	%d sn	%d s
+SHOP_BRANCH_FARM	Ağaç fabrikası	Tree factory
+SHOP_BLURB_SELL	Odunu olduğu gibi sat ya da makinede işleyip daha pahalıya sat.	Sell wood as it is, or process it in a machine first and sell for more.
+SHOP_BLURB_WORKERS	Robotlar ağaç keser, besleyici makineleri doldurur, satış arabası ürünleri kendi satar.	Robots chop trees, feeders fill the machines, the sales cart sells products for you.
+SHOP_BLURB_MACHINES	Makineler odunu daha değerli ürünlere çevirir. Odunu makineye [E] ile koy.	Machines turn wood into more valuable products. Load wood with [E].
+SHOP_BLURB_OXYGEN	Ağaç kestikçe hava kötüleşir. Bunlar oksijeni geri getirir.	Every felled tree makes the air worse. These bring the oxygen back.
+SHOP_BLURB_FARM	Ağaçlar biter; fabrika bitmez. Ağaçları kesildikçe yeniden büyür, robotlar orada durmadan çalışır.	Trees run out; the factory doesn't. Its trees grow back and robots work there non-stop.
+SHOP_BLURB_TOOLS	Daha iyi balta ağacı daha az vuruşta keser ve her ağaçtan daha çok odun çıkarır.	A better axe fells a tree in fewer hits and gets more wood out of every tree.
+SHOP_BLURB_BODY	Daha hızlı yürü, kötü havaya daha iyi dayan.	Walk faster and cope better with bad air.
+SHOP_BLURB_TRADE	Pazarda daha iyi fiyat al.	Get better prices at the market.
+SHOP_BLURB_NATURE	Parktaki ağaçlardan daha çok tohum düşsün.	More seeds drop from park trees.
+SHOP_CLOSE_HINT	E veya Esc ile kapat	Close with E or Esc
+SELL_ALL_VALUE	Tüm stokun değeri: %s %s	Your whole stock is worth %s %s
+SHOP_NEEDS_TREE_FARM	Önce fabrika	Factory first
+ITEM_TREE_FARM	Ağaç fabrikası	Tree factory
+ITEM_TREE_FARM_DESC	Bahçenin batısında sera ve 8 ağaçlık blok. Ağaçlar kesildikçe kendiliğinden büyür.	A greenhouse and an 8-tree block west of the garden. Its trees grow back by themselves.
+ITEM_FARM_PLOT	Fabrika genişletme	Factory expansion
+ITEM_FARM_PLOT_DESC	Fabrikaya 8 ağaçlık yeni bir blok ekler.	Adds a new 8-tree block to the factory.
+ITEM_FERTILIZER	Gübre	Fertilizer
+ITEM_FERTILIZER_DESC	Fabrikadaki ağaçlar daha hızlı yeniden büyür.	Factory trees grow back faster.
+STAT_FARM	%d ağaç · %d sn'de yeniden büyür	%d trees · regrow in %d s
+STAT_FARM_PLOT	+%d ağaç · şu an %d ağaç	+%d trees · %d trees now
+STAT_FERTILIZER	Her seviye +%%%d hız · şu an %d sn	+%d%% speed per level · now %d s
+HUD_GOAL_1	Sonraki bölge: Mahalle parkı · kapı %s %s, oksijen en az %%%d	Next area: the park · gate costs %s %s, air at least %d%%
+HUD_GATE_PROGRESS	Kapı için: %s / %s %s	For the gate: %s / %s %s
+HUD_GATE_READY_1	Park kapısını açabilirsin! Bahçenin kuzey kapısına git.	You can open the park gate! Go to the garden's north gate.
+HUD_GOAL_DONE_2	Park hedefleri tamam! Şehir bahçesi yakında.	Park goals done! The city garden is coming soon.
+HUD_ROBOTS_IDLE	Kesilecek ağaç kalmadı, robotlar boşta. Onları ağaç fabrikasına ata.	No trees left to chop, your robots are idle. Assign them to the tree factory.
+ZONE_OPENED_TITLE_2	Mahalle parkı açıldı!	The neighbourhood park is open!
+ZONE_OPENED_BODY_2	Kapıdan geç: parktaki ağaçlar daha sert ama 4 kat odun veriyor ve tohum düşürüyor. Tohumları fidan yataklarına dik. Robotların, makinelerin ve fabrikan çalışmaya devam ediyor.	Walk through the gate: park trees are tougher but give 4x the wood and drop seeds. Plant seeds in the sapling beds. Your robots, machines and factory keep working.
+ZONE_NEW_ITEMS	Yeni açılan ekipman ve geliştirmeler	New gear and upgrades
+ZONE_OPENED_OK	Harika!	Great!
+QUEST_FARM_1	Ağaç fabrikasını kur	Build the tree factory
+QUEST_FARM_BOT	Fabrikaya bir robot ata	Assign a robot to the factory
+QUEST_FERTILIZER_1	Fabrikaya gübre al	Buy fertilizer for the factory
+ACH_TREE_FARM	Bitmeyen orman	Endless forest
+TREE_FARM	Fabrika ağacı	Factory tree

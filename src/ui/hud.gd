@@ -58,6 +58,7 @@ var _quest_text: Label
 var _quest_bar: ProgressBar
 var _quest_count: Label
 var _quest_reward: Label
+var _idle_check := 20.0
 
 
 func _ready() -> void:
@@ -239,8 +240,7 @@ func _ready() -> void:
 		toast("🏆 " + tr("ACH_UNLOCKED") % tr(Platform.ACHIEVEMENTS[id]), UI.AMBER))
 	Game.notify.connect(func(t: String) -> void: toast(t, Color(0.8, 0.8, 0.8)))
 	Game.goal_reached.connect(func() -> void: toast(tr("HUD_GOAL_DONE"), UI.GREEN))
-	Game.chapter_completed.connect(_show_chapter_complete)
-	Game.chapter_started.connect(_go_to_chapter)
+	Game.chapter_started.connect(_show_zone_opened)
 	Game.seeds_found.connect(func(_id: int, n: int) -> void: toast(tr("HUD_SEEDS_FOUND") % n, Color(0.75, 1.0, 0.55)))
 	Game.quest_completed.connect(_on_quest_completed)
 
@@ -271,20 +271,26 @@ func _process(delta: float) -> void:
 		tr("PRODUCT_PLANK"), Num.fmt(Game.products["plank"]), tr("PRODUCT_FINE_PLANK"), Num.fmt(Game.products["fine_plank"])]
 	if Game.chapter >= 2:
 		_goods.text += "  ·  %s %s" % [tr("PRODUCT_SEED"), Num.fmt(floorf(Game.seeds))]
+	var cur := tr("CURRENCY")
 	if Game.goal_met():
-		_goal.text = tr("HUD_GOAL_DONE")
+		_goal.text = tr("HUD_GATE_READY_%d" % Game.chapter) if Game.has_next_chapter() else tr("HUD_GOAL_DONE_%d" % Game.chapter)
 		_goal.add_theme_color_override("font_color", UI.GREEN)
 	elif Game.chapter == 1:
-		_goal.text = tr("HUD_GOAL") % [Game.trees_goal(), int(Game.oxygen_goal())]
+		_goal.text = tr("HUD_GOAL_1") % [Num.fmt(Game.gate_price()), cur, int(Game.oxygen_goal())]
 		_goal.add_theme_color_override("font_color", UI.CREAM)
 	else:
 		_goal.text = tr("HUD_GOAL_%d" % Game.chapter) % [Game.plant_goal(), Num.fmt(Game.wood_goal()), int(Game.oxygen_goal())]
 		_goal.add_theme_color_override("font_color", UI.CREAM)
 	if Game.chapter == 1:
-		_goal_trees.text = tr("HUD_TREES_LEFT") % [mini(Game.trees_cut, Game.trees_goal()), Game.trees_goal()]
+		_goal_trees.text = tr("HUD_GATE_PROGRESS") % [Num.fmt(minf(Game.money, Game.gate_price())), Num.fmt(Game.gate_price()), cur]
 	else:
 		_goal_trees.text = tr("HUD_PARK_PROGRESS") % [mini(Game.planted, Game.plant_goal()), Game.plant_goal(),
 			Num.fmt(minf(floorf(Game.wood_chopped), Game.wood_goal())), Num.fmt(Game.wood_goal())]
+	_idle_check -= delta
+	if _idle_check <= 0.0:
+		_idle_check = 45.0
+		if Game.robots.size() > Game.farm_workers() and Game.wild_trees_left() == 0:
+			toast(tr("HUD_ROBOTS_IDLE"), UI.AMBER)
 	_update_quest()
 	var bad := clampf((60.0 - o) / 50.0, 0.0, 1.0)
 	_beat += delta * lerpf(1.1, 2.6, bad)
@@ -406,6 +412,12 @@ func open_house() -> void:
 	_open_modal(_shop)
 
 
+func open_farm() -> void:
+	_shop = StorePanel.new("farm")
+	_shop.closed.connect(_close_modal)
+	_open_modal(_shop)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and _modal == null and not Game.completed:
 		get_viewport().set_input_as_handled()
@@ -449,33 +461,53 @@ func _to_menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
-func _go_to_chapter(n: int) -> void:
-	get_tree().paused = false
-	GameLaunch.continue_save = true
-	get_tree().change_scene_to_file(GameLaunch.scene_for(n))
-
-
-func _show_chapter_complete() -> void:
+## A new zone just opened: say so, and list what the shops now sell.
+func _show_zone_opened(n: int) -> void:
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(620, 0)
+	p.custom_minimum_size = Vector2(720, 0)
+	p.add_theme_stylebox_override("panel", UI.pad(UI.paper_box(UI.PAPER, 24, Color.TRANSPARENT, 28), 34, 28))
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 16)
+	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	v.add_child(UI.label(tr("CHAPTER_DONE_TITLE_%d" % Game.chapter), 40, UI.GREEN))
-	var body := UI.label(tr("CHAPTER_DONE_BODY_%d" % Game.chapter) % [Num.time(Game.elapsed), Game.trees_cut, int(Game.min_oxygen)], 20)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	head.add_child(UI.icon("gate", 72))
+	var titles := VBoxContainer.new()
+	titles.add_child(UI.ink(tr("ZONE_OPENED_TITLE_%d" % n), 32, UI.ACCENT, true))
+	var body := UI.ink(tr("ZONE_OPENED_BODY_%d" % n), 17, UI.INK_2)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(body)
-	var b: Button
-	if Game.has_next_chapter():
-		b = UI.button(tr("CHAPTER_NEXT_%d" % (Game.chapter + 1)), func() -> void: Game.request_next_chapter())
-		v.add_child(b)
-		v.add_child(UI.button(tr("MENU_MAIN"), _to_menu))
-	else:
-		b = UI.button(tr("MENU_MAIN"), _to_menu)
-		v.add_child(b)
+	body.custom_minimum_size.x = 560
+	titles.add_child(body)
+	head.add_child(titles)
+	v.add_child(head)
+	var items: Array = Game.items_unlocked_by(n)
+	if not items.is_empty():
+		v.add_child(UI.ink(tr("ZONE_NEW_ITEMS"), 18, UI.INK_1, true))
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 18)
+		grid.add_theme_constant_override("v_separation", 10)
+		v.add_child(grid)
+		for id in items:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			row.add_child(UI.icon(id, 40))
+			var col := VBoxContainer.new()
+			col.add_theme_constant_override("separation", 0)
+			col.add_child(UI.ink(tr("ITEM_" + String(id).to_upper()), 17, UI.INK_1, true))
+			var where: String = tr("SHOP_TITLE") if Game.item_def(id).get("store", "") == "market" else tr("HOUSE_TITLE")
+			col.add_child(UI.ink(where, 14, UI.INK_2))
+			row.add_child(col)
+			grid.add_child(row)
+	var ok := UI.action_button(tr("ZONE_OPENED_OK"), _close_modal)
+	ok.custom_minimum_size = Vector2(240, 52)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ok)
+	var esc := _EscCloser.new()
+	esc.on_close = _close_modal
+	p.add_child(esc)
 	_open_modal(p)
-	Music.play("lobby")
-	b.grab_focus.call_deferred()
+	ok.grab_focus.call_deferred()
 
 
 class _EscCloser:

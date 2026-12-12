@@ -29,6 +29,8 @@ func setup(id: int, p_kind: String, rng: RandomNumberGenerator, styles: Dictiona
 	style = TreeArt.random_style(rng, styles if not styles.is_empty() else DEFAULT_STYLES)
 	if kind == "sapling" and style == "pine":
 		style = "broad"
+	if kind == "farm":
+		style = ["broad", "poplar", "birch"][rng.randi() % 3]
 	_height_scale = rng.randf_range(0.85, 1.15)
 	add_to_group("trees")
 	rotation.y = rng.randf() * TAU

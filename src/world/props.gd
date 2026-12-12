@@ -14,7 +14,9 @@ static func scene(name: String) -> PackedScene:
 	return _cache[name]
 
 
-static func place(parent: Node3D, name: String, pos: Vector3, rot_y := 0.0, scale_f := 1.0) -> Node3D:
+## view_dist > 0: the prop is not drawn beyond that distance (small things far away cost
+## draw calls but nobody sees them).
+static func place(parent: Node3D, name: String, pos: Vector3, rot_y := 0.0, scale_f := 1.0, view_dist := 0.0) -> Node3D:
 	var ps := scene(name)
 	if ps == null:
 		return null
@@ -23,4 +25,13 @@ static func place(parent: Node3D, name: String, pos: Vector3, rot_y := 0.0, scal
 	n.rotation.y = rot_y
 	n.scale = Vector3.ONE * scale_f
 	parent.add_child(n)
+	if view_dist > 0.0:
+		set_view_distance(n, view_dist)
 	return n
+
+
+static func set_view_distance(n: Node, dist: float) -> void:
+	if n is GeometryInstance3D:
+		n.visibility_range_end = dist
+	for c in n.get_children():
+		set_view_distance(c, dist)
