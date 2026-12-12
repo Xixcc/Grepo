@@ -10,6 +10,8 @@ static var oxygen_override := -1.0
 static var open_shop := false
 ## Dev/test: --wood=<n> starting wood.
 static var wood_override := -1.0
+static var money_override := -1.0
+static var open_house := false
 
 
 static func parse_cmdline() -> void:
@@ -20,5 +22,9 @@ static func parse_cmdline() -> void:
 			oxygen_override = float(arg.get_slice("=", 1))
 		elif arg == "--shop":
 			open_shop = true
+		elif arg.begins_with("--money="):
+			money_override = float(arg.get_slice("=", 1))
+		elif arg == "--house":
+			open_house = true
 		elif arg.begins_with("--wood="):
 			wood_override = float(arg.get_slice("=", 1))

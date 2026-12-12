@@ -9,6 +9,10 @@ const HOUSE_POS := Vector3(0, 0, -20)
 const COUNTER_POS := Vector3(5.5, 0, -4.5)
 const GATE_POS := Vector3(0, 0, 26)
 const SPAWN := Vector3(0, 0.2, -10)
+const YARD_BENCH := [Vector3(12, 0, -11), Vector3(12, 0, -7), Vector3(12, 0, -3)]
+const YARD_SAWMILL := [Vector3(18, 0, -10), Vector3(18, 0, -4)]
+const CART_POS := Vector3(8.5, 0, -0.5)
+const FIELD_POS := [Vector3(-17, 0, -4), Vector3(-17, 0, 6), Vector3(-17, 0, 16)]
 
 const HUD_SCENE := preload("res://src/ui/hud.gd")
 const GROUND_SHADER := preload("res://assets/shaders/ground.gdshader")
@@ -29,6 +33,9 @@ var _breath_timer := 0.0
 var _ground_mat: ShaderMaterial
 var _grass_mat: ShaderMaterial
 var _clouds: Node3D
+var _machine_nodes: Array = []
+var _cart: Node3D
+var _fields: Array = []
 
 
 func _ready() -> void:
@@ -37,18 +44,26 @@ func _ready() -> void:
 	_build_house()
 	_build_fence_and_gate()
 	_build_counter()
+	_build_fields()
 	_build_scenery()
 	Game.new_run(Game.slot)
 	Game.robot_home = COUNTER_POS + Vector3(-2.0, 0, -2.0)
+	Game.slot = Game.slot
 	_spawn_trees()
+	_spawn_field_trees()
 	if GameLaunch.continue_save:
 		Game.apply_save(Platform.load_game(Game.slot))
 	if GameLaunch.oxygen_override >= 0.0:
 		Game.oxygen = GameLaunch.oxygen_override
 	if GameLaunch.wood_override >= 0.0:
 		Game.wood = GameLaunch.wood_override
+	if GameLaunch.money_override >= 0.0:
+		Game.money = GameLaunch.money_override
 	for id in Game.trees:
-		if not Game.trees[id]["alive"]:
+		var td: Dictionary = Game.trees[id]
+		if td["locked"]:
+			_tree_nodes[id].hide_locked()
+		elif not td["alive"]:
 			_tree_nodes[id].fell(Vector3.FORWARD, true)
 	_spawn_player()
 	hud = HUD_SCENE.new()
@@ -56,6 +71,10 @@ func _ready() -> void:
 	hud.bind(player)
 	Game.tree_hit.connect(_on_tree_hit)
 	Game.tree_felled.connect(_on_tree_felled)
+	Game.tree_regrown.connect(func(id: int) -> void:
+		if _tree_nodes.has(id):
+			_tree_nodes[id].regrow())
+	Game.sold.connect(func(_m: float) -> void: Music.sfx("coin", -6.0))
 	Game.item_bought.connect(_on_item_bought)
 	Game.changed.connect(_sync_visual_counts)
 	Game.goal_reached.connect(_on_goal_reached)
@@ -178,15 +197,69 @@ func _build_house() -> void:
 	add_child(h)
 	var w := 10.0
 	var d := 7.0
-	Shapes.box(h, Vector3(w, 4, d), Color(0.96, 0.9, 0.78), Vector3(0, 2, 0))
+	var front := d / 2
+	# walls: plaster with dark timber frame
+	Shapes.use("plaster")
+	Shapes.box(h, Vector3(w, 4, d), Color(0.97, 0.92, 0.8), Vector3(0, 2, 0))
 	Shapes.solid(h, Vector3(w, 4, d), Vector3(0, 2, 0))
-	Shapes.prism(h, Vector3(w + 0.8, 2.6, d + 0.8), Color(0.8, 0.33, 0.25), Vector3(0, 5.3, 0), Vector3(0, PI / 2, 0))
-	Shapes.box(h, Vector3(1.4, 2.4, 0.1), Color(0.5, 0.3, 0.18), Vector3(0, 1.2, d / 2 + 0.05))
-	for x in [-3.2, 3.2]:
-		Shapes.box(h, Vector3(1.6, 1.3, 0.1), Color(0.55, 0.78, 0.95), Vector3(x, 2.3, d / 2 + 0.05))
-		Shapes.box(h, Vector3(1.8, 0.15, 0.2), Color(0.95, 0.95, 0.95), Vector3(x, 1.6, d / 2 + 0.1))
-	Shapes.box(h, Vector3(0.8, 2.0, 0.8), Color(0.6, 0.35, 0.3), Vector3(3, 6.2, -1))
-	Shapes.box(h, Vector3(3, 0.15, 1.6), Color(0.65, 0.5, 0.35), Vector3(0, 0.075, d / 2 + 0.8))
+	Shapes.use("planks")
+	var beam := Color(0.42, 0.27, 0.16)
+	for x in [-w / 2, -1.6, 1.6, w / 2]:
+		Shapes.box(h, Vector3(0.25, 4.0, 0.12), beam, Vector3(x, 2, front + 0.02))
+	Shapes.box(h, Vector3(w + 0.1, 0.25, 0.14), beam, Vector3(0, 3.95, front + 0.02))
+	Shapes.box(h, Vector3(w + 0.1, 0.25, 0.14), beam, Vector3(0, 0.15, front + 0.02))
+	# stone foundation
+	Shapes.use("stone")
+	Shapes.box(h, Vector3(w + 0.3, 0.5, d + 0.3), Color(0.66, 0.63, 0.58), Vector3(0, 0.2, 0))
+	# tiled roof: two slanted slabs + gable triangles
+	Shapes.use("tiles")
+	var roof := Color(0.85, 0.36, 0.24)
+	var slope := atan2(2.4, d / 2 + 0.6)
+	var slab := Vector3(w + 1.0, 0.22, sqrt(pow(d / 2 + 0.6, 2) + 2.4 * 2.4) + 0.2)
+	Shapes.box(h, slab, roof, Vector3(0, 5.25, d / 4 + 0.3), Vector3(slope, 0, 0))
+	Shapes.box(h, slab, roof.darkened(0.08), Vector3(0, 5.25, -d / 4 - 0.3), Vector3(-slope, 0, 0))
+	Shapes.use("plaster")
+	Shapes.prism(h, Vector3(d, 2.4, w - 0.05), Color(0.97, 0.92, 0.8), Vector3(0, 5.2, 0), Vector3(0, PI / 2, 0))
+	Shapes.use("stone")
+	Shapes.box(h, Vector3(0.9, 2.4, 0.9), Color(0.6, 0.4, 0.34), Vector3(3, 6.4, -1.2))
+	# door, step and porch roof
+	Shapes.use("planks")
+	Shapes.box(h, Vector3(1.4, 2.4, 0.12), Color(0.52, 0.3, 0.17), Vector3(0, 1.45, front + 0.06))
+	Shapes.ball(h, 0.07, Color(1, 0.85, 0.3), Vector3(0.5, 1.4, front + 0.15))
+	Shapes.use("stone")
+	Shapes.box(h, Vector3(3, 0.2, 1.6), Color(0.7, 0.67, 0.62), Vector3(0, 0.1, front + 0.8))
+	Shapes.use("planks")
+	Shapes.box(h, Vector3(3.2, 0.12, 1.8), beam, Vector3(0, 3.0, front + 0.9), Vector3(-0.2, 0, 0))
+	for x in [-1.4, 1.4]:
+		Shapes.box(h, Vector3(0.14, 3.0, 0.14), beam, Vector3(x, 1.5, front + 1.6))
+	# windows with frames, shutters and flower boxes
+	for x in [-3.3, 3.3]:
+		Shapes.use("")
+		Shapes.box(h, Vector3(1.5, 1.2, 0.08), Color(0.55, 0.8, 0.98), Vector3(x, 2.3, front + 0.06))
+		Shapes.use("planks")
+		Shapes.box(h, Vector3(1.7, 0.12, 0.16), Color(0.98, 0.96, 0.9), Vector3(x, 2.95, front + 0.08))
+		Shapes.box(h, Vector3(0.1, 1.2, 0.14), Color(0.98, 0.96, 0.9), Vector3(x, 2.3, front + 0.08))
+		for sx in [-1.05, 1.05]:
+			Shapes.box(h, Vector3(0.5, 1.3, 0.08), Color(0.3, 0.55, 0.45), Vector3(x + sx, 2.3, front + 0.1))
+		Shapes.box(h, Vector3(1.7, 0.3, 0.35), Color(0.6, 0.38, 0.22), Vector3(x, 1.55, front + 0.25))
+		Shapes.use("")
+		for k in 5:
+			var fc: Color = [Color(1, 0.4, 0.45), Color(1, 0.85, 0.3), Color(0.95, 0.6, 1)][k % 3]
+			Shapes.ball(h, 0.11, fc, Vector3(x - 0.6 + k * 0.3, 1.8, front + 0.3))
+	Shapes.use("")
+	Shapes.label(h, tr("HOUSE_SIGN"), Vector3(0, 3.5, front + 1.7), 56, Color(1, 0.95, 0.75)).billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	# the door is the upgrade menu
+	var door := Interactable.new()
+	door.hint_key = "HINT_HOUSE"
+	door.position = HOUSE_POS + Vector3(0, 0, front + 0.5)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.6, 2.4, 0.6)
+	cs.shape = shape
+	cs.position.y = 1.2
+	door.add_child(cs)
+	add_child(door)
+	door.used.connect(func(_p: Node) -> void: hud.open_house())
 
 
 func _build_fence_and_gate() -> void:
@@ -256,19 +329,57 @@ func _build_counter() -> void:
 	cs.shape = shape
 	cs.position.y = 0.55
 	c.add_child(cs)
-	Shapes.box(c, Vector3(3.2, 1.0, 1.2), Color(0.72, 0.5, 0.3), Vector3(0, 0.5, 0))
-	Shapes.box(c, Vector3(3.4, 0.1, 1.4), Color(0.9, 0.78, 0.55), Vector3(0, 1.05, 0))
+	Shapes.use("planks")
+	Shapes.box(c, Vector3(3.2, 1.0, 1.2), Color(0.78, 0.55, 0.33), Vector3(0, 0.5, 0))
+	Shapes.box(c, Vector3(3.4, 0.1, 1.4), Color(0.92, 0.8, 0.58), Vector3(0, 1.05, 0))
 	for x in [-1.5, 1.5]:
-		Shapes.box(c, Vector3(0.12, 2.6, 0.12), Color(0.6, 0.42, 0.25), Vector3(x, 1.3, -0.5))
-	# striped awning
+		Shapes.box(c, Vector3(0.14, 2.8, 0.14), Color(0.55, 0.38, 0.22), Vector3(x, 1.4, -0.5))
+		Shapes.box(c, Vector3(0.14, 2.5, 0.14), Color(0.55, 0.38, 0.22), Vector3(x, 1.25, 0.6))
+	# price board
+	Shapes.box(c, Vector3(2.2, 0.8, 0.08), Color(0.25, 0.32, 0.26), Vector3(0, 2.2, -0.55))
+	# striped cloth awning
+	Shapes.use("cloth")
 	for i in 6:
 		var stripe := Color(0.95, 0.35, 0.3) if i % 2 == 0 else Color(0.98, 0.95, 0.9)
-		Shapes.box(c, Vector3(0.6, 0.08, 1.8), stripe, Vector3(-1.5 + 0.6 * i, 2.65, 0.1), Vector3(0.25, 0, 0))
-	Shapes.label(c, tr("SHOP_TITLE").to_upper(), Vector3(0, 3.1, 0), 72, Color(1, 0.95, 0.7)).billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	# a few logs and an axe on the table
+		Shapes.box(c, Vector3(0.6, 0.06, 1.9), stripe, Vector3(-1.5 + 0.6 * i, 2.85, 0.15), Vector3(0.22, 0, 0))
+		Shapes.cyl(c, 0.3, 0.3, 0.06, stripe, Vector3(-1.5 + 0.6 * i, 2.62, 1.08)).rotation.x = PI / 2
+	# crates with goods
+	Shapes.use("planks")
+	for k in 3:
+		Shapes.box(c, Vector3(0.6, 0.5, 0.6), Color(0.72, 0.52, 0.3), Vector3(-2.2 - (k % 2) * 0.1, 0.25 + (k / 2) * 0.5, 0.4 - k * 0.35))
+	Shapes.use("bark")
 	Shapes.cyl(c, 0.15, 0.15, 0.6, Color(0.55, 0.36, 0.2), Vector3(-0.9, 1.25, 0.1)).rotation.z = PI / 2
 	Shapes.cyl(c, 0.12, 0.12, 0.5, Color(0.6, 0.4, 0.22), Vector3(-0.8, 1.42, 0.1)).rotation.z = PI / 2
-	c.used.connect(func(_p: Node) -> void: hud.open_shop())
+	Shapes.use("planks")
+	for k in 4:
+		Shapes.box(c, Vector3(0.9, 0.06, 0.22), Color(0.93, 0.78, 0.55), Vector3(0.7, 1.14 + k * 0.07, 0.1))
+	Shapes.use("")
+	Shapes.label(c, tr("SHOP_TITLE").to_upper(), Vector3(0, 3.4, 0), 72, Color(1, 0.95, 0.7)).billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	c.used.connect(func(_p: Node) -> void: hud.open_market())
+
+
+func _build_fields() -> void:
+	for i in FIELD_POS.size():
+		var f := FieldPlot.new()
+		f.position = FIELD_POS[i]
+		add_child(f)
+		f.build(i)
+		_fields.append(f)
+
+
+func _spawn_field_trees() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = TREE_SEED + 7
+	for i in _fields.size():
+		var spots: Array[Vector3] = _fields[i].spots()
+		for k in spots.size():
+			var id := 1000 + i * 10 + k
+			var t := ChopTree.new()
+			t.position = spots[k]
+			add_child(t)
+			t.setup(id, "sapling", rng)
+			_tree_nodes[id] = t
+			Game.register_tree(id, "sapling", spots[k], i)
 
 
 func _build_scenery() -> void:
@@ -369,6 +480,10 @@ func _blocked(p: Vector3, placed: Array[Vector3]) -> bool:
 		return true  # keep the path free
 	if absf(p.x + 7.0) < 4.0 and absf(p.z + 13.5) < 2.0:
 		return true  # plant bed
+	if p.x > 8.0 and p.x < 22.0 and p.z > -14.0 and p.z < 2.0:
+		return true  # machine yard
+	if p.x < -11.5 and p.z > -9.5 and p.z < 21.5:
+		return true  # fields
 	for q in placed:
 		if p.distance_to(q) < 3.2:
 			return true
@@ -439,7 +554,42 @@ func _sync_visual_counts() -> void:
 		p.position = Vector3(-10.5 + (i % 6) * 1.2, 0, -14.2 + (i / 6) * 1.2)
 		add_child(p)
 		_plant_nodes.append(p)
+	while _machine_nodes.size() < Game.machines.size():
+		var i := _machine_nodes.size()
+		var type: String = Game.machines[i]["type"]
+		var slot := 0
+		for k in i:
+			if Game.machines[k]["type"] == type:
+				slot += 1
+		var mn := MachineNode.new()
+		mn.position = (YARD_BENCH if type == "bench" else YARD_SAWMILL)[mini(slot, 2 if type == "bench" else 1)]
+		mn.rotation.y = -PI / 2
+		add_child(mn)
+		mn.build(i, type)
+		_machine_nodes.append(mn)
+	if Game.level("cart") > 0 and _cart == null:
+		_cart = _build_cart()
 	_update_gate()
+
+
+func _build_cart() -> Node3D:
+	var c := Node3D.new()
+	c.position = CART_POS
+	c.rotation.y = 0.4
+	add_child(c)
+	Shapes.use("planks")
+	Shapes.box(c, Vector3(1.6, 0.6, 1.0), Color(0.7, 0.48, 0.28), Vector3(0, 0.75, 0))
+	Shapes.box(c, Vector3(0.08, 0.08, 1.4), Color(0.5, 0.34, 0.2), Vector3(-1.1, 0.6, 0), Vector3(0, 0, 0.3))
+	for k in 3:
+		Shapes.box(c, Vector3(1.2, 0.08, 0.25), Color(0.93, 0.78, 0.55), Vector3(0, 1.1 + k * 0.09, -0.2 + k * 0.15))
+	Shapes.use("")
+	for z in [-0.55, 0.55]:
+		var wheel := Shapes.cyl(c, 0.38, 0.38, 0.1, Color(0.35, 0.25, 0.15), Vector3(0.2, 0.38, z), 12)
+		wheel.rotation.x = PI / 2
+	Shapes.label(c, tr("ITEM_CART"), Vector3(0, 1.9, 0), 36).billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	c.scale = Vector3.ONE * 0.01
+	create_tween().tween_property(c, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	return c
 
 
 func _update_gate() -> void:
@@ -467,11 +617,12 @@ func _process(delta: float) -> void:
 	_sky.sky_top_color = grey.lerp(Color(0.35, 0.6, 0.95), q)
 	_sky.sky_horizon_color = Color(0.6, 0.58, 0.52).lerp(Color(0.95, 0.82, 0.62), q)
 	_env.fog_light_color = Color(0.55, 0.53, 0.48).lerp(Color(0.9, 0.85, 0.75), q)
-	_env.fog_density = lerpf(0.06, 0.004, smoothstep(0.0, 0.75, q))
+	_env.fog_density = lerpf(0.09, 0.004, smoothstep(0.0, 0.7, q))
 	_env.adjustment_saturation = lerpf(0.25, 1.15, q)
 	_sun.light_energy = lerpf(0.45, 1.25, q)
 	_sun.light_color = Color(0.85, 0.82, 0.75).lerp(Color(1.0, 0.88, 0.7), q)
 	Music.set_air_quality((Game.oxygen - 10.0) / 60.0)
+	_env.fog_light_color = _env.fog_light_color.lerp(Color(0.62, 0.6, 0.42), clampf((40.0 - Game.oxygen) / 40.0, 0.0, 1.0) * 0.6)
 	var health := smoothstep(0.1, 0.6, q)
 	_ground_mat.set_shader_parameter("health", health)
 	_grass_mat.set_shader_parameter("health", health)
@@ -491,7 +642,10 @@ func _exit_tree() -> void:
 func _autoshot() -> void:
 	if GameLaunch.open_shop:
 		await get_tree().create_timer(0.5).timeout
-		hud.open_shop()
+		hud.open_market()
+	elif GameLaunch.open_house:
+		await get_tree().create_timer(0.5).timeout
+		hud.open_house()
 	await get_tree().create_timer(2.5).timeout
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(GameLaunch.autoshot)

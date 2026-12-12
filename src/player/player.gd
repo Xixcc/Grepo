@@ -24,6 +24,7 @@ var _swing_cd := 0.0
 var _bob_t := 0.0
 var _last_hint := ""
 var _was_downed := false
+var _time := 0.0
 var _stone_head: MeshInstance3D
 var _iron_head: MeshInstance3D
 
@@ -110,7 +111,7 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("jump") and is_on_floor():
 			velocity.y = JUMP_VELOCITY
 	var sprinting := can_move and Input.is_action_pressed("sprint") and Game.can_sprint()
-	var speed := SPRINT_SPEED if sprinting else WALK_SPEED
+	var speed := (SPRINT_SPEED if sprinting else WALK_SPEED) * Game.move_mult()
 	velocity.x = move_toward(velocity.x, dir.x * speed, speed * delta * 10.0)
 	velocity.z = move_toward(velocity.z, dir.z * speed, speed * delta * 10.0)
 	move_and_slide()
@@ -121,6 +122,12 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and horiz > 0.5:
 		_bob_t += delta * horiz * 1.8
 	_camera.position.y = 1.6 + sin(_bob_t) * 0.035 if not downed else lerpf(_camera.position.y, 0.4, delta * 3.0)
+	# bad air: the view drifts and sways, and the field of view "breathes"
+	_time += delta
+	var bad := clampf((50.0 - Game.oxygen) / 45.0, 0.0, 1.0)
+	if not downed:
+		_camera.rotation.z = lerpf(_camera.rotation.z, sin(_time * 0.9) * 0.05 * bad, delta * 3.0)
+		_camera.fov = Settings.fov + sin(_time * 1.6) * 3.0 * bad
 	_swing_cd -= delta
 	if can_move and Input.is_action_pressed("chop") and _swing_cd <= 0.0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_swing()

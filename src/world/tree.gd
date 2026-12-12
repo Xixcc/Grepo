@@ -14,18 +14,34 @@ var _felled := false
 var _shake_tween: Tween
 
 
+var _seed := 0
+var _stump: Node3D
+var _height_scale := 1.0
+
+
 func setup(id: int, p_kind: String, rng: RandomNumberGenerator) -> void:
 	tree_id = id
 	kind = p_kind
-	height = float(Balance.get_value("trees.%s.height" % kind, 6.0)) * rng.randf_range(0.85, 1.15)
+	_seed = rng.randi()
+	_height_scale = rng.randf_range(0.85, 1.15)
 	add_to_group("trees")
+	rotation.y = rng.randf() * TAU
+	_build_visual()
+
+
+func _build_visual() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _seed
+	height = float(Balance.get_value("trees.%s.height" % kind, 6.0)) * _height_scale
 	_pivot = Node3D.new()
 	add_child(_pivot)
+	Shapes.use("bark")
 	var trunk_r := 0.18 + height * 0.025
 	var trunk_h := height * 0.55
 	var bark := TRUNK.lightened(rng.randf_range(-0.05, 0.08))
 	Shapes.cyl(_pivot, trunk_r * 0.7, trunk_r, trunk_h, bark, Vector3(0, trunk_h / 2, 0), 9)
 	Shapes.cyl(_pivot, trunk_r, trunk_r * 1.5, 0.35, bark.darkened(0.08), Vector3(0, 0.17, 0), 9)  # root flare
+	Shapes.use("")
 	leaf_color = LEAF_COLORS[rng.randi() % LEAF_COLORS.size()]
 	if rng.randf() < 0.35:
 		# pine: stacked cones that sway
@@ -58,7 +74,6 @@ func setup(id: int, p_kind: String, rng: RandomNumberGenerator) -> void:
 	cs.shape = shape
 	cs.position.y = (trunk_h + 1.0) / 2
 	add_child(cs)
-	rotation.y = rng.randf() * TAU
 
 
 func display_name() -> String:
@@ -86,7 +101,9 @@ func fell(dir: Vector3, instant := false) -> void:
 	for c in get_children():
 		if c is CollisionShape3D:
 			c.disabled = true
-	Shapes.cyl(self, 0.28, 0.32, 0.35, TRUNK.darkened(0.1), Vector3(0, 0.17, 0), 7)
+	Shapes.use("bark")
+	_stump = Shapes.cyl(self, 0.28, 0.32, 0.35, TRUNK.darkened(0.1), Vector3(0, 0.17, 0), 7)
+	Shapes.use("")
 	if instant:
 		_pivot.queue_free()
 		return
@@ -100,3 +117,31 @@ func fell(dir: Vector3, instant := false) -> void:
 	tw.tween_interval(2.0)
 	tw.tween_property(_pivot, "scale", Vector3(0.01, 0.01, 0.01), 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tw.tween_callback(_pivot.queue_free)
+
+
+## Field trees grow back (or appear when the field is bought).
+func regrow() -> void:
+	if not _felled:
+		return
+	_felled = false
+	if _stump:
+		_stump.queue_free()
+		_stump = null
+	for c in get_children():
+		if c is CollisionShape3D:
+			c.queue_free()
+	if is_instance_valid(_pivot):
+		_pivot.queue_free()
+	_build_visual()
+	_pivot.scale = Vector3.ONE * 0.05
+	create_tween().tween_property(_pivot, "scale", Vector3.ONE, 1.2).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
+## Hidden (field not bought yet): no tree, no stump, no collision.
+func hide_locked() -> void:
+	_felled = true
+	for c in get_children():
+		if c is CollisionShape3D:
+			c.disabled = true
+	if is_instance_valid(_pivot):
+		_pivot.queue_free()

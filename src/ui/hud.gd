@@ -2,14 +2,29 @@ extends CanvasLayer
 ## In-game HUD: oxygen (biggest element), health, wood, goal, crosshair info,
 ## toasts, low-oxygen vignette, plus shop / pause / settings / chapter-complete overlays.
 
-const VIGNETTE_SHADER := """
+const AIR_SHADER := """
 shader_type canvas_item;
-uniform float strength : hint_range(0.0, 1.0) = 0.0;
-uniform vec4 tint : source_color = vec4(0.05, 0.04, 0.03, 1.0);
+// Bad-air post effect: wobbling view, colour fringes, sickly tint, heartbeat vignette.
+uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;
+uniform float bad = 0.0;    // 0 = fine, 1 = toxic
+uniform float toxic = 0.0;  // extra red pulse when hurting
+uniform float pulse = 0.0;  // heartbeat 0..1
 void fragment() {
-	vec2 d = UV - vec2(0.5);
-	float v = smoothstep(0.25, 0.75, length(d) * (1.2 + strength * 0.6));
-	COLOR = vec4(tint.rgb, v * strength);
+	vec2 uv = SCREEN_UV;
+	float t = TIME;
+	uv += vec2(sin(uv.y * 9.0 + t * 1.7), cos(uv.x * 7.0 + t * 1.3)) * 0.006 * bad;
+	vec2 dir = (uv - 0.5) * 0.018 * bad;
+	vec3 col = vec3(texture(screen, uv + dir).r, texture(screen, uv).g, texture(screen, uv - dir).b);
+	// soft blur by mixing a lower mip
+	col = mix(col, textureLod(screen, uv, 2.5).rgb, bad * 0.45);
+	float l = dot(col, vec3(0.3, 0.59, 0.11));
+	vec3 sick = vec3(l) * vec3(0.92, 1.0, 0.62);
+	col = mix(col, sick, bad * 0.75);
+	float d = length(SCREEN_UV - 0.5);
+	float edge = smoothstep(0.2 - pulse * 0.06 * bad, 0.75, d);
+	col *= 1.0 - edge * bad * (0.8 + pulse * 0.2);
+	col = mix(col, vec3(0.45, 0.03, 0.02), edge * toxic * (0.4 + pulse * 0.4));
+	COLOR = vec4(col, 1.0);
 }
 """
 
@@ -33,7 +48,9 @@ var _hint: Label
 var _modal: Control
 var _modal_holder: CenterContainer
 var _dim: ColorRect
-var _shop: ShopPanel
+var _shop: StorePanel
+var _goods: Label
+var _beat := 0.0
 var _sprint_warned := false
 var _quest_panel: PanelContainer
 var _quest_head: Label
@@ -55,7 +72,7 @@ func _ready() -> void:
 	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh := Shader.new()
-	sh.code = VIGNETTE_SHADER
+	sh.code = AIR_SHADER
 	_vig_mat = ShaderMaterial.new()
 	_vig_mat.shader = sh
 	_vignette.material = _vig_mat
@@ -142,10 +159,15 @@ func _ready() -> void:
 	root.add_child(wood_panel)
 	var wv := VBoxContainer.new()
 	wood_panel.add_child(wv)
-	wv.add_child(UI.label(tr("HUD_WOOD").to_upper(), 16, Color(0.95, 0.8, 0.6)))
-	_wood = UI.label("0", 44, Color(1, 0.92, 0.6))
+	var money_title := UI.label(tr("CURRENCY_NAME").to_upper(), 16, Color(0.95, 0.85, 0.5))
+	money_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	wv.add_child(money_title)
+	_wood = UI.label("0", 44, Color(1, 0.88, 0.4))
 	_wood.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wv.add_child(_wood)
+	_goods = UI.label("", 16, Color(0.95, 0.82, 0.65))
+	_goods.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	wv.add_child(_goods)
 
 	# --- goal, top-center
 	var goal_box := VBoxContainer.new()
@@ -226,7 +248,7 @@ func bind(p: Player) -> void:
 	player.look_target_changed.connect(func(t: String) -> void: _look.text = t)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var o := Game.oxygen
 	_oxy_bar.value = o
 	_oxy_value.text = "%d%%" % int(round(o))
@@ -235,13 +257,16 @@ func _process(_delta: float) -> void:
 	_oxy_rate.add_theme_color_override("font_color", UI.GREEN if rate >= 0.0 else UI.RED)
 	var tier_col := Color(0.4, 0.8, 1.0) if o >= 60 else (UI.AMBER if o >= 30 else (Color(1.0, 0.5, 0.25) if o >= 10 else UI.RED))
 	UI.set_bar_color(_oxy_bar, tier_col)
-	_oxy_tier.text = tr(Game.tier_name_key())
+	var speed := int(round(Game.move_mult() * 100.0))
+	_oxy_tier.text = tr(Game.tier_name_key()) + ("" if speed >= 100 else "  ·  " + tr("HUD_SPEED") % speed)
 	_oxy_tier.add_theme_color_override("font_color", tier_col)
 	var me := Game.local_player()
 	_hp_bar.max_value = 100.0
 	_hp_bar.value = me["hp"]
 	_hp_label.text = "%d / %d" % [int(me["hp"]), int(Game.max_hp())]
-	_wood.text = Num.fmt(Game.wood)
+	_wood.text = Num.fmt(Game.money)
+	_goods.text = "%s %s  ·  %s %s  ·  %s %s" % [tr("PRODUCT_WOOD"), Num.fmt(floorf(Game.wood)),
+		tr("PRODUCT_PLANK"), Num.fmt(Game.products["plank"]), tr("PRODUCT_FINE_PLANK"), Num.fmt(Game.products["fine_plank"])]
 	if Game.goal_met():
 		_goal.text = tr("HUD_GOAL_DONE")
 		_goal.add_theme_color_override("font_color", UI.GREEN)
@@ -250,7 +275,13 @@ func _process(_delta: float) -> void:
 		_goal.add_theme_color_override("font_color", UI.CREAM)
 	_goal_trees.text = tr("HUD_TREES_LEFT") % [mini(Game.trees_cut, Game.trees_goal()), Game.trees_goal()]
 	_update_quest()
-	_vig_mat.set_shader_parameter("strength", clampf((30.0 - o) / 30.0, 0.0, 1.0) * 0.9)
+	var bad := clampf((60.0 - o) / 50.0, 0.0, 1.0)
+	_beat += delta * lerpf(1.1, 2.6, bad)
+	var pulse := pow(maxf(sin(_beat * TAU), 0.0), 6.0)
+	_vig_mat.set_shader_parameter("bad", bad)
+	_vig_mat.set_shader_parameter("toxic", clampf((12.0 - o) / 12.0, 0.0, 1.0))
+	_vig_mat.set_shader_parameter("pulse", pulse)
+	_vignette.visible = bad > 0.001
 	if me["downed"]:
 		_downed.text = tr("HUD_DOWNED") % int(ceil(me["respawn"]))
 	else:
@@ -352,8 +383,14 @@ func _close_modal() -> void:
 		player.set_input_enabled(true)
 
 
-func open_shop() -> void:
-	_shop = ShopPanel.new()
+func open_market() -> void:
+	_shop = StorePanel.new("market")
+	_shop.closed.connect(_close_modal)
+	_open_modal(_shop)
+
+
+func open_house() -> void:
+	_shop = StorePanel.new("house")
 	_shop.closed.connect(_close_modal)
 	_open_modal(_shop)
 

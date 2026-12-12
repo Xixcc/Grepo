@@ -44,6 +44,8 @@ func _fresh(n_trees := 40) -> void:
 	Game.new_run("test")
 	for i in n_trees:
 		Game.register_tree(i, ["small", "medium", "big"][i % 3], Vector3(i * 3.0, 0, 0))
+	for k in 6:
+		Game.register_tree(1000 + k, "sapling", Vector3(k * 2.0, 0, 30), 0)
 	Game.robot_home = Vector3(-5, 0, 0)
 	Game.start()
 
@@ -70,7 +72,8 @@ func _test_oxygen_and_chopping() -> void:
 		Game.request_hit(1, Vector3.ZERO)
 	check(not Game.trees[1]["alive"], "medium tree falls after 7 stone-axe hits")
 	check(Game.trees_cut == 1, "trees_cut counts")
-	check(is_equal_approx(Game.wood, 7 * 2.0 + 10.0 + 10.0), "wood = hits*2 + fell bonus + first-tree quest reward (%s)" % Game.wood)
+	check(is_equal_approx(Game.wood, 7 * 2.0 + 10.0), "wood = hits*2 + fell bonus (%s)" % Game.wood)
+	check(Game.money == 5.0, "first-tree quest pays 5 coins (%s)" % Game.money)
 	check(Game.oxygen_rate() < start_rate, "felled tree lowers oxygen rate")
 	# buy free robot, it should walk and chop
 	Game.request_buy("robot")
@@ -80,13 +83,40 @@ func _test_oxygen_and_chopping() -> void:
 		Game.simulate(0.1)
 	check(Game.wood > wood_before, "robot produces wood (%.0f -> %.0f)" % [wood_before, Game.wood])
 	# plants raise the rate
-	Game.wood = 1000.0
+	Game.money = 5000.0
 	var r0: float = Game.oxygen_rate()
 	Game.request_buy("potted_plant")
 	check(Game.oxygen_rate() > r0, "plant raises oxygen rate")
 	Game.request_buy("iron_axe")
 	check(Game.tool_tier[1] == 1, "iron axe bought")
 	check(Game.item_info("iron_axe", 1)["reason"] == "SHOP_OWNED", "iron axe can't be bought twice")
+	# economy: sell, process, sell for more
+	Game.wood = 100.0
+	var m0: float = Game.money
+	Game.request_sell("wood")
+	check(Game.wood == 0.0 and Game.money >= m0 + 100.0, "100 wood sells for 100 coins (+quest reward)")
+	Game.request_buy("bench")
+	check(Game.machines.size() == 1, "bench bought -> machine exists")
+	Game.wood = 30.0
+	Game.request_deposit(0)
+	check(Game.wood == 0.0 and Game.machines[0]["queue"] == 30.0, "wood loaded into the bench")
+	Game.oxygen = 90.0
+	for i in 600:
+		Game.simulate(0.1)
+	check(Game.products["plank"] >= 30.0, "bench turned 30 wood into planks (%s)" % Game.products["plank"])
+	var m1: float = Game.money
+	Game.request_sell("plank")
+	check(Game.money - m1 >= 30.0 * 3.0, "planks sell for 3x wood")
+	Game.request_buy("field")
+	var field_alive := 0
+	for id in Game.trees:
+		if Game.trees[id]["field"] == 0 and Game.trees[id]["alive"]:
+			field_alive += 1
+	check(Game.level("field") == 1, "field bought")
+	Game.request_buy("boots")
+	check(Game.move_mult() > 1.0, "boots raise move speed")
+	Game.oxygen = 20.0
+	check(Game.move_mult() < 1.0, "bad air slows the player")
 	# goal
 	for id in Game.trees.keys():
 		Game.trees[id]["alive"] = false
@@ -129,11 +159,12 @@ func _test_save_roundtrip() -> void:
 		Game.request_hit(0, Vector3.ZERO)
 	Game.request_hit(2, Vector3.ZERO)
 	Game.wood = 321.0
+	Game.money = 55.0
 	var data: Dictionary = Game.to_save()
 	var json := JSON.stringify(data)
 	_fresh()
 	Game.apply_save(JSON.parse_string(json))
-	check(Game.wood == 321.0, "wood restored")
+	check(Game.wood == 321.0 and Game.money == 55.0, "wood and money restored")
 	check(not Game.trees[0]["alive"], "felled tree restored")
 	check(Game.trees[2]["hp"] < Game.trees[2]["max_hp"], "damaged tree hp restored")
 
@@ -156,14 +187,14 @@ func _test_quests() -> void:
 	for i in 4:
 		Game.request_hit(0, Vector3.ZERO)  # small tree, 4 hp
 	check(Game.quest_index >= 1, "cutting a tree completes quest 1")
-	check(Game.wood >= 4.0 + 4.0 + 10.0, "quest reward paid (%.0f wood)" % Game.wood)
-	Game.wood_earned = 60.0
-	Game.check_quests()
-	check(Game.current_quest()["id"] == "plant_1", "wood quest completes, next is plant")
+	check(Game.money == 5.0, "quest reward paid in coins (%.0f)" % Game.money)
+	Game.wood = 30.0
+	Game.request_sell("all")
+	check(Game.current_quest()["id"] == "robot_1", "selling completes the money quest, next is robot")
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
 	_fresh()
 	Game.apply_save(saved)
-	check(Game.current_quest()["id"] == "plant_1", "quest progress survives save/load")
+	check(Game.current_quest()["id"] == "robot_1", "quest progress survives save/load")
 	var keys_ok := true
 	for q in Game.quests():
 		if TranslationServer.translate("QUEST_" + String(q["id"]).to_upper()) == "QUEST_" + String(q["id"]).to_upper():
@@ -178,7 +209,7 @@ func _test_scene_boots() -> void:
 	root.add_child(scene)
 	for i in 30:
 		await get_tree().process_frame
-	check(Game.trees.size() == 40, "chapter 1 spawns 40 trees (%d)" % Game.trees.size())
+	check(Game.trees.size() == 58, "chapter 1 spawns 40 garden + 18 field trees (%d)" % Game.trees.size())
 	check(Game.running, "game running after scene start")
 	var p = scene.get("player")
 	check(p != null and p.is_inside_tree(), "player spawned")

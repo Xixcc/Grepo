@@ -26,13 +26,41 @@ static func leaf_ball(parent: Node3D, r: float, color: Color, pos: Vector3, squa
 	return mi
 
 
-static func mat(color: Color, rough := 0.9) -> StandardMaterial3D:
-	var key := "%s_%s" % [color.to_html(), rough]
+const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
+## Detail textures: [texture, world scale (repeats per metre), strength]
+const TEXTURES := {
+	"bark": [preload("res://assets/textures/bark.png"), 0.9, 0.7],
+	"planks": [preload("res://assets/textures/planks.png"), 0.45, 0.6],
+	"tiles": [preload("res://assets/textures/tiles.png"), 0.4, 0.7],
+	"stone": [preload("res://assets/textures/stone.png"), 0.5, 0.6],
+	"plaster": [preload("res://assets/textures/plaster.png"), 0.25, 0.8],
+	"metal": [preload("res://assets/textures/metal.png"), 0.6, 0.5],
+	"cloth": [preload("res://assets/textures/cloth.png"), 1.2, 0.5],
+	"dirt": [preload("res://assets/textures/dirt.png"), 0.3, 0.8],
+}
+
+## Current texture kind used by box/cyl/ball helpers (set with Shapes.use("planks")).
+static var current_kind := ""
+
+
+static func use(kind: String) -> void:
+	current_kind = kind
+
+
+static func mat(color: Color, kind := "") -> ShaderMaterial:
+	if kind == "":
+		kind = current_kind
+	var key := "%s_%s" % [color.to_html(), kind]
 	if _materials.has(key):
 		return _materials[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = rough
+	var m := ShaderMaterial.new()
+	m.shader = TOON_SHADER
+	m.set_shader_parameter("albedo", color)
+	if TEXTURES.has(kind):
+		var t: Array = TEXTURES[kind]
+		m.set_shader_parameter("detail", t[0])
+		m.set_shader_parameter("detail_scale", t[1])
+		m.set_shader_parameter("detail_strength", t[2])
 	_materials[key] = m
 	return m
 

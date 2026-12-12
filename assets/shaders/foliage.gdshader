@@ -17,5 +17,13 @@ void fragment() {
 	float n = fract(sin(dot(floor(wp * 1.7), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 	ALBEDO = albedo.rgb * (0.9 + 0.18 * n);
 	ROUGHNESS = 0.85;
-	BACKLIGHT = vec3(0.25, 0.35, 0.1);
+}
+
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	// soft wrap lighting so canopies stay bright and readable, two gentle bands
+	float band = smoothstep(-0.35, 0.0, ndl) * 0.65 + smoothstep(0.35, 0.55, ndl) * 0.35;
+	DIFFUSE_LIGHT += band * ATTENUATION * LIGHT_COLOR / PI;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	DIFFUSE_LIGHT += rim * 0.25 * LIGHT_COLOR * vec3(1.0, 1.0, 0.7) / PI;
 }

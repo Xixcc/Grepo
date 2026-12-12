@@ -12,6 +12,7 @@ var _last_pos := Vector3.ZERO
 func _ready() -> void:
 	_body = Node3D.new()
 	add_child(_body)
+	Shapes.use("metal")
 	Shapes.cyl(_body, 0.32, 0.38, 0.7, Color(0.95, 0.62, 0.2), Vector3(0, 0.55, 0), 10)
 	Shapes.ball(_body, 0.3, Color(0.85, 0.87, 0.9), Vector3(0, 1.1, 0))
 	Shapes.box(_body, Vector3(0.36, 0.1, 0.05), Color(0.15, 0.6, 0.9), Vector3(0, 1.13, -0.27))
@@ -23,6 +24,7 @@ func _ready() -> void:
 	_body.add_child(_arm)
 	Shapes.box(_arm, Vector3(0.08, 0.08, 0.6), Color(0.5, 0.35, 0.2), Vector3(0, 0, -0.3))
 	Shapes.box(_arm, Vector3(0.05, 0.25, 0.18), Color(0.7, 0.72, 0.75), Vector3(0, 0.08, -0.58))
+	Shapes.use("")
 	_last_pos = position
 
 

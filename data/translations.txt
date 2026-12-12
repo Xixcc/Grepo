@@ -31,7 +31,7 @@ HUD_DOWNED	Bayıldın... Oksijen tüpüyle uyanıyorsun (%d)	You passed out... w
 HUD_TEAM_WIPE	Herkes bayıldı. Otomatik fidanlar oksijeni %d'ye çıkardı.	Everyone passed out. Emergency saplings raised oxygen to %d.
 HUD_NO_SPRINT	Koşamıyorsun: hava çok ağır	Can't sprint: the air is too heavy
 HINT_CHOP	[Sol tık] Kes	[Left click] Chop
-HINT_SHOP	[E] Tezgâhı aç	[E] Open counter
+HINT_SHOP	[E] Pazarı aç	[E] Open market
 HINT_GATE	[E] Bölümü bitir	[E] Finish chapter
 HINT_GATE_LOCKED	Kapı kilitli: önce hedefi tamamla	Gate locked: finish the goal first
 TIER_CLEAN	Temiz hava	Clean air
@@ -42,10 +42,10 @@ TREE_SMALL	Genç ağaç	Young tree
 TREE_MEDIUM	Ağaç	Tree
 TREE_BIG	Yaşlı ağaç	Old tree
 TREE_INFO	%s · vuruş başına %s odun	%s · %s wood per hit
-SHOP_TITLE	Tezgâh	Counter
+SHOP_TITLE	Pazar	Market
 SHOP_CLOSE	Kapat [E]	Close [E]
 SHOP_BRANCH_TOOLS	Aletler	Tools
-SHOP_BRANCH_WORKERS	İşçiler	Workers
+SHOP_BRANCH_WORKERS	Otomasyon	Automation
 SHOP_BRANCH_OXYGEN	Oksijen	Oxygen
 SHOP_BUY	Al	Buy
 SHOP_OWNED	Sende var	Owned
@@ -56,11 +56,11 @@ SHOP_OXY_EFFECT	Oksijen etkisi: %s/sn	Oxygen effect: %s/s
 SHOP_LEVEL	Seviye %d / %d	Level %d / %d
 SHOP_COUNT	Adet: %d	Count: %d
 ITEM_IRON_AXE	Demir balta	Iron axe
-ITEM_IRON_AXE_DESC	Vuruş ×2 hasar ve ×2,5 odun. Daha hızlı savrulur.	Hits for ×2 damage and ×2.5 wood. Swings faster.
+ITEM_IRON_AXE_DESC	Daha sert vurur, daha çok odun çıkarır, daha hızlı savrulur.	Hits harder, yields more wood, swings faster.
 ITEM_SHARPEN	Bileme	Sharpening
-ITEM_SHARPEN_DESC	Her seviye +%20 odun.	Each level gives +20% wood.
+ITEM_SHARPEN_DESC	Baltan her vuruşta daha çok odun koparır.	Your axe tears off more wood per hit.
 ITEM_ROBOT	Robot işçi	Robot worker
-ITEM_ROBOT_DESC	En yakın ağacı kendi keser. Biraz oksijen yakar.	Chops the nearest tree by itself. Burns a little oxygen.
+ITEM_ROBOT_DESC	En yakın ağacı kendi keser, odun stoğuna ekler.	Chops the nearest tree by itself and adds the wood to your stock.
 ITEM_PLANT	Saksı bitkisi	Potted plant
 ITEM_PLANT_DESC	Bahçeye oksijen üretir.	Produces oxygen for the garden.
 CHAPTER1_NAME	Bölüm 1: Ev çevresi	Chapter 1: Home garden
@@ -74,21 +74,84 @@ ACH_GREEN_THUMB	Yeşil parmak	Green thumb
 ACH_CHAPTER1	Bahçe temiz	Garden cleared
 ACH_CLEAN_AIR	Derin nefes	Deep breath
 ACH_PASSED_OUT	Biraz fazla kestik	Cut a bit too much
-CONTROLS_HINT	WASD yürü · Shift koş · Boşluk zıpla · Sol tık kes · E etkileşim · Esc menü	WASD move · Shift sprint · Space jump · Left click chop · E interact · Esc menu
+CONTROLS_HINT	WASD yürü · Shift koş · Sol tık kes · E: pazar, ev, makine · Esc menü	WASD move · Shift sprint · Left click chop · E: market, house, machine · Esc menu
 GATE_LABEL	→ Mahalle parkı	→ Neighbourhood park
 QUEST_HEADER	GÖREV %d / %d	QUEST %d / %d
 QUEST_ALL_DONE	Bütün görevler tamam!	All quests done!
-QUEST_REWARD	Ödül: %s odun	Reward: %s wood
-QUEST_DONE_TOAST	Görev tamam: %s (+%s odun)	Quest done: %s (+%s wood)
+QUEST_REWARD	Ödül: %s para	Reward: %s coins
+QUEST_DONE_TOAST	Görev tamam: %s (+%s para)	Quest done: %s (+%s coins)
 QUEST_FIRST_TREE	İlk ağacını kes	Cut your first tree
 QUEST_WOOD_50	Toplam 50 odun topla	Collect 50 wood in total
-QUEST_PLANT_1	Tezgâhtan bir saksı bitkisi al	Buy a potted plant at the counter
-QUEST_ROBOT_1	İlk robot işçini al	Get your first robot worker
-QUEST_SHARPEN_2	Baltanı 2. seviyeye kadar bile	Sharpen your axe to level 2
+QUEST_PLANT_1	Bir saksı bitkisi al	Buy a potted plant
+QUEST_ROBOT_1	Pazardan ilk robot işçini al	Get your first robot worker at the market
+QUEST_SHARPEN_2	Evde baltanı 2. seviyeye kadar bile	Sharpen your axe to level 2 at home
 QUEST_TREES_8	%d ağaç kes	Cut %d trees
-QUEST_IRON_AXE	Demir baltayı al	Buy the iron axe
+QUEST_IRON_AXE	Evden demir baltayı al	Get the iron axe at home
 QUEST_PLANT_3	3 saksı bitkisine ulaş	Own 3 potted plants
 QUEST_AIR_80	Oksijeni %80'e çıkar	Raise oxygen to 80%
 QUEST_TREES_16	%d ağaç kes	Cut %d trees
 QUEST_ROBOT_3	3 robot işçiye ulaş	Own 3 robot workers
 QUEST_GOAL	Bahçeyi temizle ve kapıdan geç	Clear the garden and walk through the gate
+HINT_HOUSE	[E] Eve gir: geliştirmeler	[E] Enter house: upgrades
+HINT_MACHINE	[E] Odun koy (elinde %s odun)	[E] Load wood (you have %s)
+HOUSE_SIGN	EV	HOME
+HOUSE_TITLE	Ev: geliştirmeler	Home: upgrades
+HOUSE_INTRO	Kendini ve aletlerini geliştir. Hepsi para ile alınır.	Improve yourself and your tools. Everything costs money.
+MARKET_INTRO	Odununu sat ya da önce makinede işleyip daha pahalıya sat. Otomasyon, makine ve tarla buradan alınır.	Sell your wood, or process it in a machine first to sell for more. Automation, machines and land are bought here.
+CURRENCY	para	coins
+CURRENCY_NAME	Para	Coins
+HUD_SPEED	hız %%%d	speed %d%%
+PRODUCT_WOOD	Odun	Wood
+PRODUCT_PLANK	Kereste	Planks
+PRODUCT_FINE_PLANK	Cilalı kereste	Fine planks
+SHOP_BRANCH_SELL	Satış	Sell
+SHOP_BRANCH_MACHINES	Makineler: odunun değerini artırır	Machines: raise the value of wood
+SHOP_BRANCH_LAND	Tarlalar	Fields
+SHOP_BRANCH_BODY	Beden	Body
+SHOP_BRANCH_TRADE	Ticaret	Trade
+SHOP_NEEDS_PREVIOUS	Önce demir balta	Iron axe first
+SELL_ALL	Hepsini sat	Sell everything
+SELL_META	Elinde %s · tanesi %s %s	You have %s · %s %s each
+SELL_FOR	Sat: %s %s	Sell: %s %s
+MACHINE_QUEUE	Çalışıyor · %s odun sırada	Working · %s wood queued
+MACHINE_IDLE	Boşta · [E] ile odun koy	Idle · press [E] to load wood
+FIELD_FOR_SALE	SATILIK TARLA	FIELD FOR SALE
+ITEM_STEEL_AXE	Çelik balta	Steel axe
+ITEM_STEEL_AXE_DESC	En iyi balta. Büyük ağaçları birkaç vuruşta devirir.	The best axe. Fells big trees in a few swings.
+ITEM_BOOTS	Hafif botlar	Light boots
+ITEM_BOOTS_DESC	Daha hızlı yürür ve koşarsın.	You walk and run faster.
+ITEM_LUNGS	Nefes eğitimi	Breathing training
+ITEM_LUNGS_DESC	Kötü havada daha az yavaşlar, daha az hasar alırsın.	Bad air slows and hurts you less.
+ITEM_HAGGLE	Pazarlık	Haggling
+ITEM_HAGGLE_DESC	Pazarda her şeyi daha pahalıya satarsın.	You sell everything for more at the market.
+ITEM_FEEDER	Otomatik besleyici	Auto feeder
+ITEM_FEEDER_DESC	Stoktaki odunu makinelere kendi taşır.	Carries wood from your stock into the machines.
+ITEM_CART	Satış arabası	Sales cart
+ITEM_CART_DESC	Biten keresteleri belli aralıklarla kendi satar.	Sells finished planks on its own every so often.
+ITEM_BENCH	Kereste tezgâhı	Planing bench
+ITEM_BENCH_DESC	Odunu keresteye çevirir. Kereste odundan pahalı satılır.	Turns wood into planks, which sell for more than wood.
+ITEM_SAWMILL	Hızar	Sawmill
+ITEM_SAWMILL_DESC	Odunu hızla cilalı keresteye çevirir. En kârlı ürün.	Quickly turns wood into fine planks, the most valuable product.
+ITEM_POTTED_PLANT	Saksı bitkisi	Potted plant
+ITEM_POTTED_PLANT_DESC	Bahçeye oksijen üretir.	Produces oxygen for the garden.
+ITEM_FIELD	Tarla	Field
+ITEM_FIELD_DESC	Bahçenin batısında yeni bir tarla. Fidanları kesildikçe yeniden büyür.	A new field west of the garden. Its saplings grow back after you cut them.
+STAT_ROBOT	Saniyede %s vuruş · dakikada ~%s odun	%s hits per second · ~%s wood per minute
+STAT_FEEDER	Dakikada %s odun taşır	Moves %s wood per minute
+STAT_CART	Her %d saniyede satar · %%%d komisyon	Sells every %d seconds · %d%% commission
+STAT_MACHINE	Odun %s → ürün %s %s · dakikada %s ürün · dakikada +%s %s kâr · %d odun alır	Wood %s → product %s %s · %s products per minute · +%s %s profit per minute · holds %d wood
+STAT_PLANT	Oksijen %s/sn	Oxygen %s/s
+STAT_FIELD	%d fidan · %d saniyede yeniden büyür	%d saplings · regrow in %d seconds
+STAT_AXE	Hasar ×%s · odun ×%s	Damage ×%s · wood ×%s
+STAT_SHARPEN	Her seviye +%%%d odun	+%d%% wood per level
+STAT_BOOTS	Her seviye +%%%d hız	+%d%% speed per level
+STAT_LUNGS	Her seviye kötü hava cezasını %%%d azaltır	Each level cuts bad-air penalties by %d%%
+STAT_HAGGLE	Her seviye satışlara +%%%d	+%d%% on sales per level
+TREE_SAPLING	Tarla fidanı	Field sapling
+QUEST_SELL_20	Pazarda odun satıp 20 para kazan	Earn 20 coins selling wood at the market
+QUEST_BENCH_1	Bir kereste tezgâhı al	Buy a planing bench
+QUEST_PLANKS_20	Tezgâha odun koyup 20 kereste yap	Load the bench and make 20 planks
+QUEST_FIELD_1	İlk tarlanı satın al	Buy your first field
+QUEST_FEEDER_1	Otomatik besleyici al	Buy an auto feeder
+QUEST_MONEY_1000	Toplam 1.000 para kazan	Earn 1,000 coins in total
+QUEST_SAWMILL_1	Bir hızar kur	Build a sawmill
