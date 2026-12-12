@@ -8,6 +8,7 @@ const LEAF_COLORS := [Color(0.27, 0.62, 0.26), Color(0.33, 0.7, 0.3), Color(0.22
 var tree_id := -1
 var kind := "medium"
 var height := 6.0
+var leaf_color := Color.GREEN
 var _pivot: Node3D
 var _felled := false
 var _shake_tween: Tween
@@ -22,26 +23,34 @@ func setup(id: int, p_kind: String, rng: RandomNumberGenerator) -> void:
 	add_child(_pivot)
 	var trunk_r := 0.18 + height * 0.025
 	var trunk_h := height * 0.55
-	Shapes.cyl(_pivot, trunk_r * 0.75, trunk_r, trunk_h, TRUNK, Vector3(0, trunk_h / 2, 0), 7)
-	var leaf: Color = LEAF_COLORS[rng.randi() % LEAF_COLORS.size()]
+	var bark := TRUNK.lightened(rng.randf_range(-0.05, 0.08))
+	Shapes.cyl(_pivot, trunk_r * 0.7, trunk_r, trunk_h, bark, Vector3(0, trunk_h / 2, 0), 9)
+	Shapes.cyl(_pivot, trunk_r, trunk_r * 1.5, 0.35, bark.darkened(0.08), Vector3(0, 0.17, 0), 9)  # root flare
+	leaf_color = LEAF_COLORS[rng.randi() % LEAF_COLORS.size()]
 	if rng.randf() < 0.35:
-		# pine style: stacked cones
-		for i in 3:
-			var r := height * (0.32 - i * 0.07)
+		# pine: stacked cones that sway
+		var tiers := 4
+		for i in tiers:
+			var r := height * (0.34 - i * 0.065)
 			var c := CylinderMesh.new()
 			c.top_radius = 0.0
 			c.bottom_radius = r
-			c.height = height * 0.35
-			c.radial_segments = 7
-			Shapes.mesh(_pivot, c, leaf.darkened(0.1), Vector3(0, trunk_h * 0.7 + i * height * 0.2 + c.height / 2, 0))
+			c.height = height * 0.32
+			c.radial_segments = 9
+			var mi := Shapes.mesh(_pivot, c, leaf_color, Vector3(0, trunk_h * 0.55 + i * height * 0.15 + c.height / 2, 0))
+			mi.material_override = Shapes.leaf_mat(leaf_color.darkened(0.12 - i * 0.04), height)
 	else:
-		# round style: a few puffy balls
-		var top := trunk_h + height * 0.1
-		Shapes.ball(_pivot, height * 0.27, leaf, Vector3(0, top, 0), 0.85)
-		for i in 3:
-			var a := rng.randf() * TAU
-			var off := Vector3(cos(a), rng.randf_range(-0.3, 0.4), sin(a)) * height * 0.17
-			Shapes.ball(_pivot, height * rng.randf_range(0.15, 0.2), leaf.lightened(rng.randf_range(0.0, 0.12)), Vector3(0, top, 0) + off, 0.9)
+		# broadleaf: a fluffy crown of overlapping blobs, lighter on top
+		var top := trunk_h + height * 0.08
+		Shapes.leaf_ball(_pivot, height * 0.25, leaf_color, Vector3(0, top, 0), 0.85, height)
+		var blobs := 6 + rng.randi() % 3
+		for i in blobs:
+			var a := i * TAU / blobs + rng.randf_range(-0.3, 0.3)
+			var up := rng.randf_range(-0.25, 0.45)
+			var off := Vector3(cos(a) * 0.2, up * 0.6, sin(a) * 0.2) * height
+			var col := leaf_color.lightened(clampf(up, 0.0, 0.4) * 0.35).darkened(clampf(-up, 0.0, 0.3) * 0.4)
+			Shapes.leaf_ball(_pivot, height * rng.randf_range(0.13, 0.18), col, Vector3(0, top, 0) + off, 0.85, height)
+		Shapes.leaf_ball(_pivot, height * 0.16, leaf_color.lightened(0.15), Vector3(0, top + height * 0.2, 0), 0.8, height)
 	var cs := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
 	shape.radius = trunk_r + 0.15

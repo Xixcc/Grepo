@@ -11,6 +11,9 @@ const GATE_POS := Vector3(0, 0, 26)
 const SPAWN := Vector3(0, 0.2, -10)
 
 const HUD_SCENE := preload("res://src/ui/hud.gd")
+const GROUND_SHADER := preload("res://assets/shaders/ground.gdshader")
+const GRASS_SHADER := preload("res://assets/shaders/grass.gdshader")
+const GRASS_BLADES := 40000
 
 var player: Player
 var hud: Node
@@ -23,6 +26,9 @@ var _plant_nodes: Array = []
 var _gate_door: Node3D
 var _gate: Interactable
 var _breath_timer := 0.0
+var _ground_mat: ShaderMaterial
+var _grass_mat: ShaderMaterial
+var _clouds: Node3D
 
 
 func _ready() -> void:
@@ -78,7 +84,8 @@ func _build_environment() -> void:
 	_env.sky = sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	_env.ambient_light_energy = 0.9
-	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	_env.tonemap_exposure = 1.1
 	_env.fog_enabled = true
 	_env.fog_light_color = Color(0.9, 0.85, 0.75)
 	_env.fog_density = 0.004
@@ -86,6 +93,8 @@ func _build_environment() -> void:
 	_env.adjustment_enabled = true
 	_env.adjustment_saturation = 1.15
 	_env.ssao_enabled = true
+	_env.ssao_intensity = 1.6
+	_env.ssil_enabled = true
 	_env.glow_enabled = true
 	_env.glow_intensity = 0.4
 	var we := WorldEnvironment.new()
@@ -96,7 +105,8 @@ func _build_environment() -> void:
 	_sun.light_color = Color(1.0, 0.88, 0.7)
 	_sun.light_energy = 1.25
 	_sun.shadow_enabled = true
-	_sun.directional_shadow_max_distance = 80.0
+	_sun.directional_shadow_max_distance = 70.0
+	_sun.shadow_blur = 1.5
 	add_child(_sun)
 
 
@@ -105,10 +115,10 @@ func _build_ground() -> void:
 	add_child(ground)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(400, 400)
-	Shapes.mesh(ground, plane, Color(0.42, 0.62, 0.3))
-	var lawn := PlaneMesh.new()
-	lawn.size = Vector2(GARDEN_HALF * 2, GARDEN_HALF * 2)
-	Shapes.mesh(ground, lawn, Color(0.47, 0.7, 0.33), Vector3(0, 0.01, 0))
+	_ground_mat = ShaderMaterial.new()
+	_ground_mat.shader = GROUND_SHADER
+	Shapes.mesh(ground, plane, Color.WHITE).material_override = _ground_mat
+	_build_grass(ground)
 	Shapes.solid(ground, Vector3(400, 1, 400), Vector3(0, -0.5, 0))
 	# stone path from house to gate
 	var rng := RandomNumberGenerator.new()
@@ -122,6 +132,44 @@ func _build_ground() -> void:
 		c.radial_segments = 7
 		Shapes.mesh(ground, c, Color(0.75, 0.72, 0.66), Vector3(rng.randf_range(-0.4, 0.4), 0.03, z))
 		z += 1.3
+
+
+func _build_grass(parent: Node3D) -> void:
+	# one blade = a thin tapered triangle pair; UV.y = 1 at the tip (used for wind + colour)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := 0.028
+	var h := 0.24
+	var verts := [Vector3(-w, 0, 0), Vector3(w, 0, 0), Vector3(-w * 0.5, h * 0.55, 0), Vector3(w * 0.5, h * 0.55, 0), Vector3(0, h, 0)]
+	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(0, 0.55), Vector2(1, 0.55), Vector2(0.5, 1)]
+	for tri in [[0, 1, 2], [1, 3, 2], [2, 3, 4]]:
+		for i in tri:
+			st.set_normal(Vector3(0, 0.6, 1).normalized())
+			st.set_uv(uvs[i])
+			st.add_vertex(verts[i])
+	var blade := st.commit()
+	_grass_mat = ShaderMaterial.new()
+	_grass_mat.shader = GRASS_SHADER
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = blade
+	mm.instance_count = GRASS_BLADES
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var half := GARDEN_HALF + 14.0
+	for i in GRASS_BLADES:
+		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half))
+		if absf(p.x - HOUSE_POS.x) < 5.2 and absf(p.z - HOUSE_POS.z) < 3.8:
+			p.y = -1.0  # hide under the house
+		if absf(p.x) < 0.9 and p.z > HOUSE_POS.z + 3.0:
+			p.y = -1.0  # keep the path clear
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.25))
+		mm.set_instance_transform(i, Transform3D(b, p))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = _grass_mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mmi)
 
 
 func _build_house() -> void:
@@ -235,7 +283,9 @@ func _build_scenery() -> void:
 		var p := Vector3(cos(a) * r, 0, sin(a) * r)
 		var h := rng.randf_range(5, 11)
 		Shapes.cyl(s, 0.25, 0.35, h * 0.5, Color(0.45, 0.3, 0.18), p + Vector3(0, h * 0.25, 0), 6)
-		Shapes.ball(s, h * 0.3, Color(0.25, 0.5, 0.25).lightened(rng.randf() * 0.15), p + Vector3(0, h * 0.6, 0), 1.1)
+		var shade := Color(0.25, 0.5, 0.25).lightened(float(rng.randi() % 4) * 0.05)
+		Shapes.leaf_ball(s, h * 0.3, shade, p + Vector3(0, h * 0.6, 0), 1.1, 10.0)
+		Shapes.leaf_ball(s, h * 0.2, shade.lightened(0.08), p + Vector3(h * 0.12, h * 0.78, 0), 1.0, 10.0)
 	for i in 10:
 		var a := rng.randf() * TAU
 		var p := Vector3(cos(a) * 150, -12, sin(a) * 150)
@@ -250,6 +300,35 @@ func _build_scenery() -> void:
 			Shapes.box(rocket, Vector3(0.6, 34, 0.6), Color(0.85, 0.45, 0.2), Vector3(x, 17, z))
 	Shapes.cyl(rocket, 2.6, 2.6, 16, Color(0.92, 0.92, 0.95), Vector3(0, 9, 0), 12)
 	Shapes.label(rocket, "?", Vector3(0, 24, 0), 600, Color(1, 1, 1, 0.8)).billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	# bushes and rocks inside the garden
+	for i in 26:
+		var p := Vector3(rng.randf_range(-GARDEN_HALF + 1, GARDEN_HALF - 1), 0, rng.randf_range(-GARDEN_HALF + 1, GARDEN_HALF - 1))
+		if absf(p.x - HOUSE_POS.x) < 6.0 and absf(p.z - HOUSE_POS.z) < 5.0 or absf(p.x) < 1.5:
+			continue
+		if i % 3 == 0:
+			var rock := Shapes.ball(s, rng.randf_range(0.25, 0.55), Color(0.62, 0.6, 0.56).lightened(rng.randf() * 0.1), p, 0.6)
+			rock.rotation = Vector3(rng.randf(), rng.randf() * TAU, rng.randf())
+		else:
+			var bc := Color(0.28, 0.55, 0.26).lightened(float(i % 3) * 0.06)
+			for k in 3:
+				Shapes.leaf_ball(s, rng.randf_range(0.35, 0.5), bc, p + Vector3(rng.randf_range(-0.35, 0.35), 0.3, rng.randf_range(-0.35, 0.35)), 0.8, 2.0)
+	# drifting clouds
+	_clouds = Node3D.new()
+	s.add_child(_clouds)
+	var cloud_mat := StandardMaterial3D.new()
+	cloud_mat.albedo_color = Color(1, 1, 1)
+	cloud_mat.emission_enabled = true
+	cloud_mat.emission = Color(0.9, 0.88, 0.85)
+	cloud_mat.emission_energy_multiplier = 0.35
+	cloud_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	for i in 14:
+		var c := Node3D.new()
+		c.position = Vector3(rng.randf_range(-160, 160), rng.randf_range(45, 70), rng.randf_range(-160, 160))
+		_clouds.add_child(c)
+		for k in 4:
+			var b := Shapes.ball(c, rng.randf_range(6, 11), Color.WHITE, Vector3(k * 7.0 - 10, rng.randf_range(-1, 2), rng.randf_range(-3, 3)), 0.55)
+			b.material_override = cloud_mat
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# flowers inside the garden
 	for i in 60:
 		var p := Vector3(rng.randf_range(-GARDEN_HALF + 1, GARDEN_HALF - 1), 0, rng.randf_range(-GARDEN_HALF + 1, GARDEN_HALF - 1))
@@ -311,6 +390,7 @@ func _on_tree_hit(tree_id: int, wood: float, _by: int) -> void:
 	if t == null:
 		return
 	t.shake()
+	Effects.chips(self, t.global_position + Vector3(0, 1.1, 0))
 	_float_text("+" + Num.fmt(wood), t.global_position + Vector3(randf_range(-0.4, 0.4), 1.8, randf_range(-0.4, 0.4)))
 
 
@@ -319,7 +399,10 @@ func _on_tree_felled(tree_id: int, dir: Vector3) -> void:
 	if t == null:
 		return
 	t.fell(dir)
-	Music.sfx_at("fell", t.global_position + Vector3(0, 2, 0), self, 2.0)
+	Effects.leaves(self, t.global_position + Vector3(0, t.height * 0.7, 0), t.leaf_color)
+	get_tree().create_timer(1.0).timeout.connect(func() -> void:
+		Effects.dust(self, t.global_position + dir * t.height * 0.6))
+	Music.sfx_at("fell", t.global_position + Vector3(0, 1, 0), self, -3.0)
 	# a falling tree hurts whoever stands under it
 	if Net.is_authority():
 		var to_player := player.global_position - t.global_position
@@ -332,12 +415,12 @@ func _on_tree_felled(tree_id: int, dir: Vector3) -> void:
 
 
 func _on_item_bought(item_id: String, _peer: int) -> void:
-	Music.sfx("coin", -4.0)
+	Music.sfx("coin", -6.0)
 	_sync_visual_counts()
 
 
 func _on_goal_reached() -> void:
-	Music.sfx("coin", 0.0, 0.8)
+	Music.sfx("quest", -2.0)
 	_update_gate()
 
 
@@ -389,11 +472,15 @@ func _process(delta: float) -> void:
 	_sun.light_energy = lerpf(0.45, 1.25, q)
 	_sun.light_color = Color(0.85, 0.82, 0.75).lerp(Color(1.0, 0.88, 0.7), q)
 	Music.set_air_quality((Game.oxygen - 10.0) / 60.0)
+	var health := smoothstep(0.1, 0.6, q)
+	_ground_mat.set_shader_parameter("health", health)
+	_grass_mat.set_shader_parameter("health", health)
+	_clouds.rotation.y += delta * 0.004
 	if Game.oxygen < 30.0 and not Game.local_player().get("downed", false):
 		_breath_timer -= delta
 		if _breath_timer <= 0.0:
-			_breath_timer = 2.6
-			Music.sfx("breath", lerpf(-2.0, -14.0, Game.oxygen / 30.0))
+			_breath_timer = 4.5
+			Music.sfx("breath", lerpf(-8.0, -20.0, Game.oxygen / 30.0))
 
 
 func _exit_tree() -> void:

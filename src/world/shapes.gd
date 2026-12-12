@@ -3,6 +3,27 @@ class_name Shapes
 ## (Placeholder art until CC0 model packs / an artist replace them.)
 
 static var _materials := {}
+static var _leaf_materials := {}
+const FOLIAGE_SHADER := preload("res://assets/shaders/foliage.gdshader")
+
+
+## Wind-swaying leaf material (cached per colour).
+static func leaf_mat(color: Color, height_ref := 4.0) -> ShaderMaterial:
+	var key := "%s_%s" % [color.to_html(), height_ref]
+	if _leaf_materials.has(key):
+		return _leaf_materials[key]
+	var m := ShaderMaterial.new()
+	m.shader = FOLIAGE_SHADER
+	m.set_shader_parameter("albedo", color)
+	m.set_shader_parameter("height_ref", height_ref)
+	_leaf_materials[key] = m
+	return m
+
+
+static func leaf_ball(parent: Node3D, r: float, color: Color, pos: Vector3, squash := 1.0, height_ref := 4.0) -> MeshInstance3D:
+	var mi := ball(parent, r, color, pos, squash)
+	mi.material_override = leaf_mat(color, height_ref)
+	return mi
 
 
 static func mat(color: Color, rough := 0.9) -> StandardMaterial3D:

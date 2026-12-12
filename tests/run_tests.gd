@@ -16,6 +16,7 @@ func _ready() -> void:
 	_test_health_tiers()
 	_test_save_roundtrip()
 	_test_number_format()
+	_test_quests()
 	await _test_scene_boots()
 	print("\n%s: %d failure(s)" % ["FAILED" if failures else "ALL TESTS PASSED", failures])
 	get_tree().quit(1 if failures else 0)
@@ -69,7 +70,7 @@ func _test_oxygen_and_chopping() -> void:
 		Game.request_hit(1, Vector3.ZERO)
 	check(not Game.trees[1]["alive"], "medium tree falls after 7 stone-axe hits")
 	check(Game.trees_cut == 1, "trees_cut counts")
-	check(is_equal_approx(Game.wood, 7 * 2.0 + 10.0), "wood = hits*2 + fell bonus (%s)" % Game.wood)
+	check(is_equal_approx(Game.wood, 7 * 2.0 + 10.0 + 10.0), "wood = hits*2 + fell bonus + first-tree quest reward (%s)" % Game.wood)
 	check(Game.oxygen_rate() < start_rate, "felled tree lowers oxygen rate")
 	# buy free robot, it should walk and chop
 	Game.request_buy("robot")
@@ -146,6 +147,28 @@ func _test_number_format() -> void:
 	check(Num.fmt(1200.0) == "1.2K", "en short -> %s" % Num.fmt(1200.0))
 	check(Num.rate(-1.2) == "−1.2", "rate format -> %s" % Num.rate(-1.2))
 	TranslationServer.set_locale("tr")
+
+
+func _test_quests() -> void:
+	print("quests")
+	_fresh()
+	check(Game.current_quest()["id"] == "first_tree", "first quest is cut a tree")
+	for i in 4:
+		Game.request_hit(0, Vector3.ZERO)  # small tree, 4 hp
+	check(Game.quest_index >= 1, "cutting a tree completes quest 1")
+	check(Game.wood >= 4.0 + 4.0 + 10.0, "quest reward paid (%.0f wood)" % Game.wood)
+	Game.wood_earned = 60.0
+	Game.check_quests()
+	check(Game.current_quest()["id"] == "plant_1", "wood quest completes, next is plant")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
+	_fresh()
+	Game.apply_save(saved)
+	check(Game.current_quest()["id"] == "plant_1", "quest progress survives save/load")
+	var keys_ok := true
+	for q in Game.quests():
+		if TranslationServer.translate("QUEST_" + String(q["id"]).to_upper()) == "QUEST_" + String(q["id"]).to_upper():
+			keys_ok = false
+	check(keys_ok, "every quest has a translation")
 
 
 func _test_scene_boots() -> void:

@@ -12,6 +12,7 @@ const SFX := {
 	"coin": preload("res://assets/audio/sfx_coin.wav"),
 	"breath": preload("res://assets/audio/sfx_breath.wav"),
 	"pop": preload("res://assets/audio/sfx_pop.wav"),
+	"quest": preload("res://assets/audio/sfx_quest.wav"),
 }
 
 var _player: AudioStreamPlayer
@@ -23,7 +24,8 @@ var _music_bus := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_music_bus = _make_bus("Music")
-	_make_bus("SFX")
+	var sfx_bus := _make_bus("SFX")
+	AudioServer.set_bus_volume_db(sfx_bus, -6.0)
 	_lowpass = AudioEffectLowPassFilter.new()
 	_lowpass.cutoff_hz = 20000.0
 	AudioServer.add_bus_effect(_music_bus, _lowpass)

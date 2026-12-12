@@ -19,10 +19,10 @@ def note(n):  # MIDI note -> Hz
     return 440.0 * 2 ** ((n - 69) / 12)
 
 
-def write(name, samples):
+def write(name, samples, peak_to=0.85):
     os.makedirs(OUT, exist_ok=True)
     peak = max(1e-6, max(abs(s) for s in samples))
-    scale = 0.85 / peak
+    scale = peak_to / peak
     with wave.open(os.path.join(OUT, name), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -98,7 +98,7 @@ def ambient():
 
 def lobby():
     """Livelier menu / lobby music, 108 bpm, plucky chords and a bouncy bass."""
-    bpm = 108
+    bpm = 92
     beat = 60 / bpm
     prog = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]]  # C Am F G
     bars = 8
@@ -110,79 +110,80 @@ def lobby():
         t0 = b * 4 * beat
         for k in range(4):
             for n in ch:
-                add_tone(buf, t0 + k * beat, beat * 0.9, note(n), 0.07, "pluck", a=0.005, r=0.15)
+                add_tone(buf, t0 + k * beat, beat * 0.9, note(n), 0.045, "pluck", a=0.005, r=0.15)
             bass = ch[0] - 24 if k % 2 == 0 else ch[0] - 12
             add_tone(buf, t0 + k * beat, beat * 0.8, note(bass), 0.16, "soft", a=0.01, r=0.12)
         for k in range(8):
             m = melody[(b * 8 + k) % len(melody)]
             if m is not None and (b >= 2):
                 add_tone(buf, t0 + k * beat / 2, beat / 2 * 0.95, note(m), 0.06, "sine", a=0.01, r=0.08)
-        # light shaker
-        for k in range(8):
-            s0 = int((t0 + k * beat / 2) * SR)
-            for i in range(int(0.05 * SR)):
-                if s0 + i < len(buf):
-                    buf[s0 + i] += random.uniform(-1, 1) * 0.03 * math.exp(-i / SR * 60)
-    return lowpass(buf, 0.6)
+    return lowpass(buf, 0.35)
 
 
 def chop():
-    n = int(0.35 * SR)
+    """Soft, short wooden 'tok'."""
+    n = int(0.12 * SR)
     buf = []
     for i in range(n):
         t = i / SR
-        thud = math.sin(2 * math.pi * (160 - 200 * t) * t) * math.exp(-t * 18)
-        crack = random.uniform(-1, 1) * math.exp(-t * 45)
-        buf.append(thud * 0.9 + crack * 0.5)
-    return lowpass(buf, 0.5)
+        body = math.sin(2 * math.pi * (240 - 300 * t) * t) * math.exp(-t * 40)
+        tick = random.uniform(-1, 1) * math.exp(-t * 160) * 0.25
+        buf.append(body + tick)
+    return lowpass(lowpass(buf, 0.35), 0.5)
 
 
 def fell():
-    n = int(1.8 * SR)
-    buf = [0.0] * n
-    # creak: slowly gliding saw-ish tone
-    for i in range(int(0.9 * SR)):
+    """Muffled 'whump' when a tree lands."""
+    n = int(0.6 * SR)
+    buf = []
+    for i in range(n):
         t = i / SR
-        f = 90 + 40 * math.sin(t * 7)
-        buf[i] += (math.sin(2 * math.pi * f * t) + 0.5 * math.sin(4 * math.pi * f * t)) * 0.25 * min(1, t * 4)
-    # crash
-    s0 = int(0.95 * SR)
-    for i in range(n - s0):
-        t = i / SR
-        buf[s0 + i] += (math.sin(2 * math.pi * 55 * t) * 1.0 + random.uniform(-1, 1) * 0.6) * math.exp(-t * 4)
-    return lowpass(buf, 0.3)
+        buf.append(math.sin(2 * math.pi * (70 - 30 * t) * t) * math.exp(-t * 9) + random.uniform(-1, 1) * 0.2 * math.exp(-t * 20))
+    return lowpass(lowpass(buf, 0.12), 0.25)
 
 
 def coin():
-    n = int(0.5 * SR)
+    """Gentle single chime."""
+    n = int(0.3 * SR)
     buf = [0.0] * n
-    add_tone(buf, 0.0, 0.25, note(84), 0.5, "sine", a=0.002, r=0.1, decay=6)
-    add_tone(buf, 0.08, 0.4, note(91), 0.5, "sine", a=0.002, r=0.2, decay=6)
+    add_tone(buf, 0.0, 0.3, note(81), 0.4, "sine", a=0.004, r=0.15, decay=12)
+    add_tone(buf, 0.0, 0.3, note(88), 0.15, "sine", a=0.004, r=0.15, decay=14)
     return buf
 
 
 def breath():
-    n = int(2.4 * SR)
+    """Quiet single exhale."""
+    n = int(0.9 * SR)
     buf = []
     for i in range(n):
         t = i / SR
-        e = math.sin(math.pi * (t % 1.2) / 1.2) ** 2
-        buf.append(random.uniform(-1, 1) * e * (0.6 if t < 1.2 else 0.4))
-    return lowpass(lowpass(buf, 0.08), 0.15)
+        e = math.sin(math.pi * t / 0.9) ** 2
+        buf.append(random.uniform(-1, 1) * e)
+    return lowpass(lowpass(buf, 0.05), 0.1)
 
 
 def pop():
-    n = int(0.2 * SR)
+    n = int(0.1 * SR)
     buf = [0.0] * n
-    add_tone(buf, 0.0, 0.2, 520, 0.5, "sine", a=0.002, r=0.1, decay=20)
+    add_tone(buf, 0.0, 0.1, 440, 0.5, "sine", a=0.003, r=0.06, decay=30)
+    return buf
+
+
+def quest():
+    """Soft two-note 'task done' chime."""
+    n = int(0.6 * SR)
+    buf = [0.0] * n
+    add_tone(buf, 0.0, 0.35, note(76), 0.35, "sine", a=0.005, r=0.2, decay=7)
+    add_tone(buf, 0.12, 0.45, note(83), 0.35, "sine", a=0.005, r=0.25, decay=6)
     return buf
 
 
 if __name__ == "__main__":
     write("music_ambient.wav", ambient())
     write("music_lobby.wav", lobby())
-    write("sfx_chop.wav", chop())
-    write("sfx_fell.wav", fell())
-    write("sfx_coin.wav", coin())
-    write("sfx_breath.wav", breath())
-    write("sfx_pop.wav", pop())
+    write("sfx_chop.wav", chop(), 0.5)
+    write("sfx_fell.wav", fell(), 0.5)
+    write("sfx_coin.wav", coin(), 0.5)
+    write("sfx_breath.wav", breath(), 0.5)
+    write("sfx_pop.wav", pop(), 0.5)
+    write("sfx_quest.wav", quest(), 0.5)

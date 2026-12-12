@@ -14,6 +14,7 @@ signal goal_reached
 signal chapter_completed
 signal item_bought(item_id: String, peer: int)
 signal notify(text: String)
+signal quest_completed(quest_id: String, reward: float)
 
 const SYNC_INTERVAL := 0.2
 const ROBOT_SPEED := 3.0
@@ -33,6 +34,8 @@ var trees_cut := 0
 var plants_placed := 0
 var goal_was_reached := false
 var completed := false
+var wood_earned := 0.0
+var quest_index := 0
 
 ## tree id -> {kind, hp, max_hp, alive, pos: Vector3}
 var trees := {}
@@ -60,6 +63,8 @@ func new_run(p_slot: String) -> void:
 	trees_cut = 0
 	goal_was_reached = false
 	completed = false
+	wood_earned = 0.0
+	quest_index = 0
 	trees = {}
 	players = {}
 	robots = []
@@ -241,6 +246,7 @@ func _do_buy(item_id: String, peer: int) -> void:
 			if item_id == "potted_plant" and owned[item_id] >= 5:
 				Platform.unlock("green_thumb")
 	item_bought.emit(item_id, peer)
+	check_quests()
 	changed.emit()
 
 
@@ -285,6 +291,8 @@ func _do_hit(tree_id: int, peer: int, from_pos: Vector3, robot := false) -> void
 	else:
 		_emit_hit(tree_id, gained, peer)
 	wood += gained
+	wood_earned += gained
+	check_quests()
 	changed.emit()
 
 
@@ -400,6 +408,58 @@ func _rpc_completed() -> void:
 	chapter_completed.emit()
 
 
+# ---------------------------------------------------------------- quests
+
+func quests() -> Array:
+	return Balance.get_value("quests", [])
+
+
+## Current quest or {} when all are done.
+func current_quest() -> Dictionary:
+	var q := quests()
+	return q[quest_index] if quest_index < q.size() else {}
+
+
+func quest_target(q: Dictionary) -> float:
+	var t := float(q.get("target", 1))
+	if q.get("scales", false):
+		t = round(t * float(scaling()["goal"]))
+	return t
+
+
+func quest_progress(q: Dictionary) -> float:
+	match String(q.get("type", "")):
+		"trees_cut": return float(trees_cut)
+		"wood_earned": return wood_earned
+		"tool": return float(tool_tier.get(Net.local_id(), 0))
+		"oxygen": return oxygen
+		"goal": return 1.0 if goal_met() else 0.0
+		var t:
+			return float(owned.get(t, 0))
+
+
+func check_quests() -> void:
+	if not Net.is_authority():
+		return
+	var guard := 0
+	while guard < 20:
+		guard += 1
+		var q := current_quest()
+		if q.is_empty() or quest_progress(q) < quest_target(q):
+			return
+		var reward := float(q.get("reward", 0)) * float(scaling()["price"])
+		wood += reward
+		quest_index += 1
+		quest_completed.emit(String(q["id"]), reward)
+		if Net.is_online():
+			_rpc_quest_done.rpc(String(q["id"]), reward)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_quest_done(quest_id: String, reward: float) -> void:
+	quest_completed.emit(quest_id, reward)
+
+
 # ---------------------------------------------------------------- simulation
 
 func _process(delta: float) -> void:
@@ -443,6 +503,7 @@ func simulate(delta: float) -> void:
 		if p["hp"] > cap:
 			p["hp"] = cap
 	_simulate_robots(delta)
+	check_quests()
 	if not goal_was_reached and goal_met():
 		goal_was_reached = true
 		goal_reached.emit()
@@ -503,6 +564,7 @@ func snapshot() -> Dictionary:
 		"wood": wood, "owned": owned, "tool_tier": tool_tier, "oxygen": oxygen,
 		"elapsed": elapsed, "trees_cut": trees_cut, "players": players,
 		"robots": robot_list, "trees": tree_hp, "min_oxygen": min_oxygen,
+		"quest_index": quest_index, "wood_earned": wood_earned,
 	}
 
 
@@ -516,6 +578,8 @@ func _rpc_sync(s: Dictionary) -> void:
 	trees_cut = s["trees_cut"]
 	players = s["players"]
 	min_oxygen = s["min_oxygen"]
+	quest_index = s["quest_index"]
+	wood_earned = s["wood_earned"]
 	robots = []
 	for r in s["robots"]:
 		robots.append({"pos": Vector3(r[0], 0, r[1]), "target": r[2], "cooldown": 0.0})
@@ -535,6 +599,7 @@ func to_save() -> Dictionary:
 		"version": 1, "chapter": chapter, "wood": wood, "owned": owned, "tool": my_tool,
 		"oxygen": oxygen, "min_oxygen": min_oxygen, "elapsed": elapsed, "trees_cut": trees_cut,
 		"felled": felled, "damaged": damaged, "completed": completed,
+		"quest_index": quest_index, "wood_earned": wood_earned,
 	}
 
 
@@ -551,6 +616,8 @@ func apply_save(d: Dictionary) -> void:
 	min_oxygen = float(d.get("min_oxygen", oxygen))
 	elapsed = float(d.get("elapsed", 0.0))
 	trees_cut = int(d.get("trees_cut", 0))
+	quest_index = int(d.get("quest_index", 0))
+	wood_earned = float(d.get("wood_earned", wood))
 	for id in d.get("felled", []):
 		if trees.has(int(id)):
 			trees[int(id)]["alive"] = false

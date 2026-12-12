@@ -62,6 +62,9 @@ func _build_axe() -> void:
 	Shapes.box(_axe, Vector3(0.05, 0.62, 0.05), Color(0.55, 0.36, 0.2), Vector3(0, 0.12, 0))
 	_stone_head = Shapes.box(_axe, Vector3(0.07, 0.16, 0.22), Color(0.55, 0.55, 0.52), Vector3(0, 0.38, -0.09))
 	_iron_head = Shapes.box(_axe, Vector3(0.05, 0.2, 0.26), Color(0.78, 0.8, 0.85), Vector3(0, 0.38, -0.11))
+	# bright cutting edges
+	Shapes.box(_stone_head, Vector3(0.074, 0.15, 0.035), Color(0.78, 0.77, 0.72), Vector3(0, 0, -0.11))
+	Shapes.box(_iron_head, Vector3(0.054, 0.19, 0.035), Color(0.96, 0.98, 1.0), Vector3(0, 0, -0.13))
 	for m in [_stone_head, _iron_head]:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_update_axe_look()
@@ -152,7 +155,7 @@ func _apply_hit() -> void:
 	var col := _ray.get_collider()
 	if col is ChopTree:
 		Game.request_hit(col.tree_id, global_position)
-		Music.sfx_at("chop", _ray.get_collision_point(), get_parent(), 0.0, randf_range(0.9, 1.1))
+		Music.sfx_at("chop", _ray.get_collision_point(), get_parent(), -4.0, randf_range(0.92, 1.08))
 
 
 func _try_interact() -> void:

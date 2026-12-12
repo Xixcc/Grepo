@@ -76,3 +76,19 @@ ACH_CLEAN_AIR	Derin nefes	Deep breath
 ACH_PASSED_OUT	Biraz fazla kestik	Cut a bit too much
 CONTROLS_HINT	WASD yürü · Shift koş · Boşluk zıpla · Sol tık kes · E etkileşim · Esc menü	WASD move · Shift sprint · Space jump · Left click chop · E interact · Esc menu
 GATE_LABEL	→ Mahalle parkı	→ Neighbourhood park
+QUEST_HEADER	GÖREV %d / %d	QUEST %d / %d
+QUEST_ALL_DONE	Bütün görevler tamam!	All quests done!
+QUEST_REWARD	Ödül: %s odun	Reward: %s wood
+QUEST_DONE_TOAST	Görev tamam: %s (+%s odun)	Quest done: %s (+%s wood)
+QUEST_FIRST_TREE	İlk ağacını kes	Cut your first tree
+QUEST_WOOD_50	Toplam 50 odun topla	Collect 50 wood in total
+QUEST_PLANT_1	Tezgâhtan bir saksı bitkisi al	Buy a potted plant at the counter
+QUEST_ROBOT_1	İlk robot işçini al	Get your first robot worker
+QUEST_SHARPEN_2	Baltanı 2. seviyeye kadar bile	Sharpen your axe to level 2
+QUEST_TREES_8	%d ağaç kes	Cut %d trees
+QUEST_IRON_AXE	Demir baltayı al	Buy the iron axe
+QUEST_PLANT_3	3 saksı bitkisine ulaş	Own 3 potted plants
+QUEST_AIR_80	Oksijeni %80'e çıkar	Raise oxygen to 80%
+QUEST_TREES_16	%d ağaç kes	Cut %d trees
+QUEST_ROBOT_3	3 robot işçiye ulaş	Own 3 robot workers
+QUEST_GOAL	Bahçeyi temizle ve kapıdan geç	Clear the garden and walk through the gate

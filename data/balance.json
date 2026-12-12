@@ -45,5 +45,20 @@
     "1": { "id": "home_garden", "trees_to_clear": 24, "min_oxygen": 50.0 }
   },
 
+  "quests": [
+    { "id": "first_tree",  "type": "trees_cut",    "target": 1,  "reward": 10 },
+    { "id": "wood_50",     "type": "wood_earned",  "target": 50, "reward": 10 },
+    { "id": "plant_1",     "type": "potted_plant", "target": 1,  "reward": 15 },
+    { "id": "robot_1",     "type": "robot",        "target": 1,  "reward": 20 },
+    { "id": "sharpen_2",   "type": "sharpen",      "target": 2,  "reward": 25 },
+    { "id": "trees_8",     "type": "trees_cut",    "target": 8,  "reward": 40, "scales": true },
+    { "id": "iron_axe",    "type": "tool",         "target": 1,  "reward": 40 },
+    { "id": "plant_3",     "type": "potted_plant", "target": 3,  "reward": 50 },
+    { "id": "air_80",      "type": "oxygen",       "target": 80, "reward": 60 },
+    { "id": "trees_16",    "type": "trees_cut",    "target": 16, "reward": 80, "scales": true },
+    { "id": "robot_3",     "type": "robot",        "target": 3,  "reward": 100 },
+    { "id": "goal",        "type": "goal",         "target": 1,  "reward": 0 }
+  ],
+
   "autosave_seconds": 30.0
 }

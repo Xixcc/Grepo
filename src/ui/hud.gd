@@ -35,6 +35,12 @@ var _modal_holder: CenterContainer
 var _dim: ColorRect
 var _shop: ShopPanel
 var _sprint_warned := false
+var _quest_panel: PanelContainer
+var _quest_head: Label
+var _quest_text: Label
+var _quest_bar: ProgressBar
+var _quest_count: Label
+var _quest_reward: Label
 
 
 func _ready() -> void:
@@ -102,6 +108,31 @@ func _ready() -> void:
 	_hp_label.custom_minimum_size.x = 80
 	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hh.add_child(_hp_label)
+
+	# --- current quest, under the oxygen panel
+	_quest_panel = PanelContainer.new()
+	_quest_panel.position = Vector2(24, 214)
+	_quest_panel.custom_minimum_size = Vector2(420, 0)
+	root.add_child(_quest_panel)
+	var qv := VBoxContainer.new()
+	qv.add_theme_constant_override("separation", 6)
+	_quest_panel.add_child(qv)
+	_quest_head = UI.label("", 15, UI.AMBER)
+	qv.add_child(_quest_head)
+	_quest_text = UI.label("", 20)
+	_quest_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	qv.add_child(_quest_text)
+	var qh := HBoxContainer.new()
+	qh.add_theme_constant_override("separation", 10)
+	qv.add_child(qh)
+	_quest_bar = UI.bar(UI.AMBER, 10.0)
+	_quest_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_quest_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	qh.add_child(_quest_bar)
+	_quest_count = UI.label("", 16)
+	qh.add_child(_quest_count)
+	_quest_reward = UI.label("", 15, Color(1, 0.92, 0.6))
+	qv.add_child(_quest_reward)
 
 	# --- wood, top-right
 	var wood_panel := PanelContainer.new()
@@ -187,6 +218,7 @@ func _ready() -> void:
 	Game.notify.connect(func(t: String) -> void: toast(t, Color(0.8, 0.8, 0.8)))
 	Game.goal_reached.connect(func() -> void: toast(tr("HUD_GOAL_DONE"), UI.GREEN))
 	Game.chapter_completed.connect(_show_chapter_complete)
+	Game.quest_completed.connect(_on_quest_completed)
 
 
 func bind(p: Player) -> void:
@@ -217,6 +249,7 @@ func _process(_delta: float) -> void:
 		_goal.text = tr("HUD_GOAL") % [Game.trees_goal(), int(Game.oxygen_goal())]
 		_goal.add_theme_color_override("font_color", UI.CREAM)
 	_goal_trees.text = tr("HUD_TREES_LEFT") % [mini(Game.trees_cut, Game.trees_goal()), Game.trees_goal()]
+	_update_quest()
 	_vig_mat.set_shader_parameter("strength", clampf((30.0 - o) / 30.0, 0.0, 1.0) * 0.9)
 	if me["downed"]:
 		_downed.text = tr("HUD_DOWNED") % int(ceil(me["respawn"]))
@@ -228,6 +261,54 @@ func _process(_delta: float) -> void:
 			toast(tr("HUD_NO_SPRINT"), UI.AMBER)
 	else:
 		_sprint_warned = false
+
+
+static func quest_text(q: Dictionary) -> String:
+	var key := "QUEST_" + String(q["id"]).to_upper()
+	var text := TranslationServer.translate(key)
+	if "%d" in text:
+		text = text % int(Game.quest_target(q))
+	return text
+
+
+func _update_quest() -> void:
+	var q := Game.current_quest()
+	var total: int = Game.quests().size()
+	if q.is_empty():
+		_quest_head.text = tr("QUEST_ALL_DONE")
+		_quest_text.text = ""
+		_quest_bar.visible = false
+		_quest_count.text = ""
+		_quest_reward.text = ""
+		return
+	_quest_head.text = tr("QUEST_HEADER") % [Game.quest_index + 1, total]
+	_quest_text.text = quest_text(q)
+	var target := Game.quest_target(q)
+	var prog := minf(Game.quest_progress(q), target)
+	_quest_bar.visible = true
+	_quest_bar.max_value = target
+	_quest_bar.value = prog
+	if String(q["type"]) == "oxygen":
+		_quest_count.text = "%d%% / %d%%" % [int(prog), int(target)]
+	elif String(q["type"]) == "goal":
+		_quest_count.text = ""
+	else:
+		_quest_count.text = "%s / %s" % [Num.fmt(prog), Num.fmt(target)]
+	var reward := float(q.get("reward", 0)) * float(Game.scaling()["price"])
+	_quest_reward.text = tr("QUEST_REWARD") % Num.fmt(reward) if reward > 0.0 else ""
+
+
+func _on_quest_completed(quest_id: String, reward: float) -> void:
+	var done := {}
+	for q in Game.quests():
+		if q["id"] == quest_id:
+			done = q
+	Music.sfx("quest", -3.0)
+	toast("✔ " + tr("QUEST_DONE_TOAST") % [quest_text(done), Num.fmt(reward)], UI.GREEN)
+	_quest_panel.pivot_offset = _quest_panel.size / 2
+	var tw := create_tween()
+	tw.tween_property(_quest_panel, "scale", Vector2(1.06, 1.06), 0.12)
+	tw.tween_property(_quest_panel, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK)
 
 
 func toast(text: String, color := UI.CREAM) -> void:
