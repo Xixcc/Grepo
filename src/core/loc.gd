@@ -25,7 +25,7 @@ func _ready() -> void:
 			continue
 		var cols := line.split("\t")
 		for i in range(1, mini(cols.size(), header.size())):
-			translations[i - 1].add_message(cols[0], cols[i])
+			translations[i - 1].add_message(cols[0].strip_edges(), cols[i].strip_edges())
 	for t in translations:
 		TranslationServer.add_translation(t)
 	TranslationServer.set_locale("tr")
