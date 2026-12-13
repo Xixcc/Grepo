@@ -239,7 +239,7 @@ func _ready() -> void:
 	Platform.achievement_unlocked.connect(func(id: String) -> void:
 		toast("🏆 " + tr("ACH_UNLOCKED") % tr(Platform.ACHIEVEMENTS[id]), UI.AMBER))
 	Game.notify.connect(func(t: String) -> void: toast(t, Color(0.8, 0.8, 0.8)))
-	Game.goal_reached.connect(func() -> void: toast(tr("HUD_GOAL_DONE"), UI.GREEN))
+	Game.goal_reached.connect(func() -> void: toast(tr("HUD_GOAL_DONE") if Game.has_next_chapter() else tr("HUD_GOAL_DONE_%d" % Game.chapter), UI.GREEN))
 	Game.chapter_started.connect(_show_zone_opened)
 	Game.seeds_found.connect(func(_id: int, n: int) -> void: toast(tr("HUD_SEEDS_FOUND") % n, Color(0.75, 1.0, 0.55)))
 	Game.quest_completed.connect(_on_quest_completed)
@@ -273,6 +273,8 @@ func _process(delta: float) -> void:
 		_goods.text += "  ·  %s %s" % [tr("PRODUCT_SEED"), Num.fmt(floorf(Game.seeds))]
 	if Game.chapter >= 3:
 		_goods.text += "\n%s %s  ·  %s %s" % [tr("PRODUCT_BEAM"), Num.fmt(floorf(Game.products["beam"])), tr("PRODUCT_METAL"), Num.fmt(floorf(Game.products["metal"]))]
+	if Game.chapter >= 4:
+		_goods.text += "  ·  %s %s" % [tr("PRODUCT_BIOFUEL"), Num.fmt(floorf(Game.products["biofuel"]))]
 	var cur := tr("CURRENCY")
 	if Game.goal_met():
 		_goal.text = tr("HUD_GATE_READY_%d" % Game.chapter) if Game.has_next_chapter() else tr("HUD_GOAL_DONE_%d" % Game.chapter)
@@ -283,6 +285,9 @@ func _process(delta: float) -> void:
 	elif Game.chapter == 3:
 		_goal.text = tr("HUD_GOAL_3") % [Num.fmt(Game.wood_goal()), int(Game.oxygen_goal()), int(Game.hold_goal() / 60.0)]
 		_goal.add_theme_color_override("font_color", UI.CREAM)
+	elif Game.chapter == 4:
+		_goal.text = tr("HUD_GOAL_4") % int(Game.oxygen_goal())
+		_goal.add_theme_color_override("font_color", UI.CREAM)
 	else:
 		_goal.text = tr("HUD_GOAL_%d" % Game.chapter) % [Game.plant_goal(), Num.fmt(Game.wood_goal()), int(Game.oxygen_goal())]
 		_goal.add_theme_color_override("font_color", UI.CREAM)
@@ -291,6 +296,10 @@ func _process(delta: float) -> void:
 		var built := Game.level("lumber_factory") > 0
 		_goal_trees.text = tr("HUD_CITY_PROGRESS") % ["✔" if built else "✘", Num.fmt(minf(floorf(Game.wood_chopped), Game.wood_goal())), Num.fmt(Game.wood_goal()),
 			"%d:%02d" % [hold / 60, hold % 60], "%d:%02d" % [int(Game.hold_goal()) / 60, int(Game.hold_goal()) % 60]]
+		if Game.has_next_chapter():
+			_goal_trees.text += "  ·  " + tr("HUD_GATE_PROGRESS") % [Num.fmt(minf(Game.money, Game.gate_price())), Num.fmt(Game.gate_price()), cur]
+	elif Game.chapter == 4:
+		_goal_trees.text = tr("HUD_ROCKET_PROGRESS") % [Game.rocket_parts_done(), Game.ROCKET_PARTS.size(), int(Game.oxygen), int(Game.oxygen_goal())]
 	elif Game.chapter == 1:
 		_goal_trees.text = tr("HUD_GATE_PROGRESS") % [Num.fmt(minf(Game.money, Game.gate_price())), Num.fmt(Game.gate_price()), cur]
 	else:
@@ -426,6 +435,12 @@ func open_house() -> void:
 	_open_modal(_shop)
 
 
+func open_rocket() -> void:
+	_shop = StorePanel.new("rocket")
+	_shop.closed.connect(_close_modal)
+	_open_modal(_shop)
+
+
 func open_farm() -> void:
 	_shop = StorePanel.new("farm")
 	_shop.closed.connect(_close_modal)
@@ -509,7 +524,8 @@ func _show_zone_opened(n: int) -> void:
 			var col := VBoxContainer.new()
 			col.add_theme_constant_override("separation", 0)
 			col.add_child(UI.ink(tr("ITEM_" + String(id).to_upper()), 17, UI.INK_1, true))
-			var where: String = tr("SHOP_TITLE") if Game.item_def(id).get("store", "") == "market" else tr("HOUSE_TITLE")
+			var store_id: String = Game.item_def(id).get("store", "")
+			var where: String = tr({"market": "SHOP_TITLE", "house": "HOUSE_TITLE", "rocket": "ROCKET_TITLE"}.get(store_id, "SHOP_TITLE"))
 			col.add_child(UI.ink(where, 14, UI.INK_2))
 			row.add_child(col)
 			grid.add_child(row)

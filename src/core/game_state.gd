@@ -26,12 +26,14 @@ signal quest_completed(quest_id: String, reward: float)
 signal seeds_found(tree_id: int, amount: int)
 signal plot_changed(index: int)
 signal chapter_started(chapter: int)
+## A glass tree pod finished a cycle: its tree was cut and the logs went to the stock.
+signal pod_harvested(index: int, wood: float)
 
 const SYNC_INTERVAL := 0.2
 const ROBOT_SPEED := 3.0
 const ROBOT_REACH := 1.6
-const PRODUCTS := ["wood", "plank", "fine_plank", "beam", "metal"]
-## What "sell all" sells: metal is kept, the city machines are bought with it.
+const PRODUCTS := ["wood", "plank", "fine_plank", "beam", "metal", "biofuel"]
+## What "sell all" sells: metal and biofuel are kept, machines and the rocket are built with them.
 const SELL_ALL := ["wood", "plank", "fine_plank", "beam"]
 
 var running := false
@@ -40,8 +42,8 @@ var slot := "solo"
 
 var wood := 0.0
 var money := 0.0
-var products := {"plank": 0.0, "fine_plank": 0.0, "beam": 0.0, "metal": 0.0}
-var made := {"plank": 0.0, "fine_plank": 0.0, "beam": 0.0}
+var products := {"plank": 0.0, "fine_plank": 0.0, "beam": 0.0, "metal": 0.0, "biofuel": 0.0}
+var made := {"plank": 0.0, "fine_plank": 0.0, "beam": 0.0, "biofuel": 0.0}
 var owned := {}            # item id -> count (team-wide)
 var tool_tier := {}        # peer id -> tool index (personal)
 var oxygen := 70.0
@@ -81,6 +83,9 @@ var robots: Array = []
 var robot_home := Vector3.ZERO
 ## [{type: String, queue: float, progress: float}]
 var machines: Array = []
+## Glass tree pods (chapter 2+) and big bio-domes (chapter 3+): a tree grows inside, a saw cuts
+## it, the logs go to the stock, again and again. [{type: String, t: seconds into the cycle}]
+var pods: Array = []
 
 var _sync_timer := 0.0
 var _autosave_timer := 0.0
@@ -94,8 +99,8 @@ func new_run(p_slot: String) -> void:
 	chapter = 1
 	wood = 0.0
 	money = 0.0
-	products = {"plank": 0.0, "fine_plank": 0.0, "beam": 0.0, "metal": 0.0}
-	made = {"plank": 0.0, "fine_plank": 0.0, "beam": 0.0}
+	products = {"plank": 0.0, "fine_plank": 0.0, "beam": 0.0, "metal": 0.0, "biofuel": 0.0}
+	made = {"plank": 0.0, "fine_plank": 0.0, "beam": 0.0, "biofuel": 0.0}
 	metal_total = 0.0
 	air_hold = 0.0
 	owned = {}
@@ -120,6 +125,7 @@ func new_run(p_slot: String) -> void:
 	players = {}
 	robots = []
 	machines = []
+	pods = []
 	_cart_timer = 0.0
 	add_player(Net.local_id())
 	running = false
@@ -130,8 +136,9 @@ func new_run(p_slot: String) -> void:
 ## block: hidden until the block is built, then it grows back after every felling.
 func register_tree(id: int, kind: String, pos: Vector3, zone := 1, farm := -1) -> void:
 	var locked := farm >= 0
+	var w := float(Balance.data["trees"].get(kind, {}).get("oxygen_weight", 1.0))
 	trees[id] = {"kind": kind, "hp": 0.0, "max_hp": 0.0, "alive": not locked,
-		"pos": pos, "zone": zone, "farm": farm, "locked": locked, "regrow": 0.0}
+		"pos": pos, "zone": zone, "farm": farm, "locked": locked, "regrow": 0.0, "w": w}
 	_reset_hp(trees[id])
 
 
@@ -159,6 +166,7 @@ func register_plot(pos: Vector3) -> void:
 func start() -> void:
 	_sync_robot_count()
 	_sync_machines()
+	_sync_pods()
 	running = true
 	changed.emit()
 
@@ -238,24 +246,29 @@ func machines_blocked() -> bool:
 	return bool(tier().get("blocks_machines", false))
 
 
+## Oxygen weight of the standing trees in the opened zones (cached per tree at registration:
+## this runs every frame over a few hundred trees).
 func alive_tree_weight() -> float:
 	var total := 0.0
 	for t in trees.values():
-		if t["alive"] and zone_open(int(t["zone"])):
-			total += float(Balance.get_value("trees.%s.oxygen_weight" % t["kind"], 1.0))
+		if t["alive"] and int(t["zone"]) <= chapter:
+			total += float(t.get("w", 1.0))
 	return total
 
 
 func oxygen_rate() -> float:
 	var o: Dictionary = Balance.data["oxygen"]
 	var produce := alive_tree_weight() * float(o["per_tree"])
-	produce += level("potted_plant") * float(item_def("potted_plant")["oxygen_per_sec"])
-	produce += level("moss_tank") * float(item_def("moss_tank")["oxygen_per_sec"])
-	produce += level("electrolysis") * float(item_def("electrolysis")["oxygen_per_sec"])
 	produce += grown_plots() * float(chap().get("plant_oxygen", 0.0))
 	var consume := float(o["per_player_breath"]) * float(scaling()["breath"])
-	for id in ["robot", "cutter", "feeder", "bench", "sawmill", "lumber_factory"]:
-		consume += level(id) * float(item_def(id).get("oxygen_cost", 0.0))
+	# every owned device: oxygen makers (plants, tanks, electrolysis, algae) and users (robots, machines)
+	for id in owned:
+		var n := int(owned[id])
+		if n <= 0:
+			continue
+		var def := item_def(id)
+		produce += n * float(def.get("oxygen_per_sec", 0.0))
+		consume += n * float(def.get("oxygen_cost", 0.0))
 	return produce - consume
 
 
@@ -381,6 +394,69 @@ func farm_wood_per_min() -> float:
 	return minf(robot_trees, grow_trees) * per_tree
 
 
+# ---------------------------------------------------------------- glass tree pods
+
+const POD_TYPES := ["tree_pod", "tree_dome"]
+
+
+func _sync_pods() -> void:
+	for type in POD_TYPES:
+		var have := 0
+		for p in pods:
+			if p["type"] == type:
+				have += 1
+		while have < level(type):
+			# new pods start at a different point of the cycle so they don't all chop at once
+			pods.append({"type": type, "t": float(pods.size() % 5) * 3.0})
+			have += 1
+
+
+## Indices in `pods` of one pod type, in the order they were bought (the world places them so).
+func pod_indices(type: String) -> Array:
+	var out := []
+	for i in pods.size():
+		if pods[i]["type"] == type:
+			out.append(i)
+	return out
+
+
+## Fertilizer speeds up the pods just like the factory trees.
+func pod_speed() -> float:
+	return 1.0 + level("fertilizer") * float(item_def("fertilizer").get("regrow_speed_per_level", 0.0))
+
+
+func pod_cycle_seconds(type: String) -> float:
+	var d := item_def(type)
+	return (float(d.get("grow_seconds", 20.0)) + float(d.get("chop_seconds", 2.0))) / pod_speed()
+
+
+## Wood one cut gives: keeps up with the newest zone like the factory trees.
+func pod_yield(type: String) -> float:
+	return float(item_def(type).get("wood", 0.0)) * float(chap().get("wood_mult", 1.0))
+
+
+func pod_wood_per_min() -> float:
+	var total := 0.0
+	for p in pods:
+		total += pod_yield(p["type"]) * 60.0 / pod_cycle_seconds(p["type"])
+	return total * chop_mult()
+
+
+func _simulate_pods(delta: float) -> void:
+	var step := delta * pod_speed() * chop_mult()
+	for i in pods.size():
+		var p: Dictionary = pods[i]
+		var d := item_def(p["type"])
+		var cycle := float(d.get("grow_seconds", 20.0)) + float(d.get("chop_seconds", 2.0))
+		p["t"] = float(p["t"]) + step
+		while float(p["t"]) >= cycle:
+			p["t"] = float(p["t"]) - cycle
+			var gained := pod_yield(p["type"])
+			wood += gained
+			wood_chopped += gained
+			pod_harvested.emit(i, gained)
+
+
 ## Moves one robot into (+1) or out of (-1) the tree factory.
 func request_assign(delta: int) -> void:
 	if Net.is_authority():
@@ -467,7 +543,26 @@ func goal_met() -> bool:
 		return false
 	if chap().has("needs_item") and level(String(chap()["needs_item"])) <= 0:
 		return false
+	for id in chap().get("needs_items", []):
+		if level(String(id)) <= 0:
+			return false
 	return next_chap().is_empty() or money >= gate_price()
+
+
+## Rocket base (chapter 4): the rocket is built from these parts, in this order.
+const ROCKET_PARTS := ["rocket_pad", "rocket_engine", "rocket_tank", "rocket_body", "rocket_capsule", "rocket_fuel"]
+
+
+func rocket_parts_done() -> int:
+	var n := 0
+	for id in ROCKET_PARTS:
+		if level(id) > 0:
+			n += 1
+	return n
+
+
+func rocket_ready() -> bool:
+	return rocket_parts_done() == ROCKET_PARTS.size()
 
 
 # ---------------------------------------------------------------- store
@@ -475,7 +570,7 @@ func goal_met() -> bool:
 ## Returns {price, can_buy, reason, owned, max, oxygen_delta}
 func item_info(item_id: String, peer: int) -> Dictionary:
 	var def := item_def(item_id)
-	var info := {"price": 0.0, "can_buy": false, "reason": "", "owned": 0, "max": 1, "oxygen_delta": 0.0, "metal": 0.0}
+	var info := {"price": 0.0, "can_buy": false, "reason": "", "owned": 0, "max": 1, "oxygen_delta": 0.0, "metal": 0.0, "costs": {}}
 	if def.is_empty():
 		info["reason"] = "SHOP_MAXED"
 		return info
@@ -512,12 +607,23 @@ func item_info(item_id: String, peer: int) -> Dictionary:
 		if n >= info["max"]:
 			info["reason"] = "SHOP_MAXED"
 		elif def.has("requires") and level(String(def["requires"])) <= 0:
-			info["reason"] = "SHOP_NEEDS_" + String(def["requires"]).to_upper()
+			info["reason"] = String(def.get("requires_key", "SHOP_NEEDS_" + String(def["requires"]).to_upper()))
 		elif def.has("oxygen_cost") and machines_blocked():
 			info["reason"] = "SHOP_LOCKED_AIR"
+	# goods it is built from besides money: metal (grows with each one owned) and fixed "costs"
+	var costs := {}
 	if def.has("metal_cost"):
-		info["metal"] = round(float(def["metal_cost"]) * pow(1.15, n) * float(sc["price"]))
-	info["can_buy"] = info["reason"] == "" and money >= float(info["price"]) and stock("metal") >= float(info["metal"])
+		costs["metal"] = round(float(def["metal_cost"]) * pow(1.15, n) * float(sc["price"]))
+	var fixed: Dictionary = def.get("costs", {})
+	for k in fixed:
+		costs[k] = float(costs.get(k, 0.0)) + round(float(fixed[k]) * float(sc["price"]))
+	info["costs"] = costs
+	info["metal"] = float(costs.get("metal", 0.0))
+	var enough := true
+	for k in costs:
+		if stock(k) < float(costs[k]):
+			enough = false
+	info["can_buy"] = info["reason"] == "" and money >= float(info["price"]) and enough
 	return info
 
 
@@ -559,7 +665,12 @@ func _do_buy(item_id: String, peer: int) -> void:
 	if not info["can_buy"]:
 		return
 	money -= float(info["price"])
-	products["metal"] = float(products["metal"]) - float(info["metal"])
+	var costs: Dictionary = info["costs"]
+	for k in costs:
+		if k == "wood":
+			wood -= float(costs[k])
+		else:
+			products[k] = float(products.get(k, 0.0)) - float(costs[k])
 	var def := item_def(item_id)
 	if def.get("kind", "") == "tool":
 		tool_tier[peer] = int(def["tier"])
@@ -570,8 +681,10 @@ func _do_buy(item_id: String, peer: int) -> void:
 			"robot", "cutter":
 				_sync_robot_count()
 				Platform.unlock("first_robot")
-			"bench", "sawmill", "lumber_factory":
+			"bench", "sawmill", "lumber_factory", "bio_refinery":
 				_sync_machines()
+			"tree_pod", "tree_dome":
+				_sync_pods()
 			"tree_farm":
 				_unlock_farm(0)
 				Platform.unlock("tree_farm")
@@ -665,7 +778,7 @@ func _do_deposit(index: int) -> float:
 
 
 func _sync_machines() -> void:
-	for type in ["bench", "sawmill", "lumber_factory"]:
+	for type in ["bench", "sawmill", "lumber_factory", "bio_refinery"]:
 		var have := 0
 		for m in machines:
 			if m["type"] == type:
@@ -715,6 +828,12 @@ func _simulate_machines(delta: float) -> void:
 			_do_sell("plank", 1.0 - cut)
 			_do_sell("fine_plank", 1.0 - cut)
 			_do_sell("beam", 1.0 - cut)
+	# salvage drones (rocket base) dig metal out of the scrap on their own
+	var drones := level("salvage_drone")
+	if drones > 0:
+		var m := drones * float(item_def("salvage_drone").get("metal_per_sec", 0.0)) * metal_mult() * chop_mult() * delta
+		products["metal"] = float(products["metal"]) + m
+		metal_total += m
 
 
 # ---------------------------------------------------------------- chopping
@@ -1011,6 +1130,8 @@ func items_unlocked_by(n: int) -> Array:
 	var out := []
 	for id in Balance.data["items"]:
 		var def: Dictionary = Balance.data["items"][id]
+		if def.get("kind", "") == "rocket":
+			continue  # rocket parts are introduced by the assembly console
 		if int(def.get("from_chapter", 1)) == n:
 			out.append(id)
 		elif Dictionary(def.get("max_from_chapter", {})).has(str(n)):
@@ -1074,6 +1195,7 @@ func quest_progress(q: Dictionary) -> float:
 		"seeds": return seeds_total
 		"metal": return metal_total
 		"made_beam": return float(made["beam"])
+		"made_biofuel": return float(made.get("biofuel", 0.0))
 		"air_hold": return air_hold
 		"wood_chopped": return wood_chopped
 		"tool": return float(tool_tier.get(Net.local_id(), 0))
@@ -1151,6 +1273,7 @@ func simulate(delta: float) -> void:
 			p["hp"] = cap
 	_simulate_robots(delta)
 	_simulate_machines(delta)
+	_simulate_pods(delta)
 	_simulate_regrowth(delta)
 	_simulate_plots(delta)
 	check_quests()
@@ -1209,7 +1332,12 @@ func _simulate_robots(delta: float) -> void:
 		if r["target"] != -1 and (not trees.has(r["target"]) or not trees[r["target"]]["alive"]):
 			r["target"] = -1
 		if r["target"] == -1:
-			r["target"] = _nearest_free_tree(r["pos"], taken, farm)
+			# idle robots look for work once a second, not every frame (a few hundred trees)
+			r["retry"] = float(r.get("retry", 0.0)) - delta
+			if r["retry"] <= 0.0:
+				r["target"] = _nearest_free_tree(r["pos"], taken, farm)
+				if r["target"] == -1:
+					r["retry"] = 1.0
 		var dest: Vector3
 		if r["target"] == -1:
 			# nothing to chop: wait at the factory or at home
@@ -1272,13 +1400,16 @@ func snapshot() -> Dictionary:
 	var robot_list := []
 	for r in robots:
 		robot_list.append([r["pos"].x, r["pos"].z, r["target"], r.get("farm", false), r.get("cutter", false)])
+	var pod_list := []
+	for p in pods:
+		pod_list.append([p["type"], p["t"]])
 	return {
 		"wood": wood, "money": money, "products": products, "made": made, "owned": owned,
 		"tool_tier": tool_tier, "oxygen": oxygen, "elapsed": elapsed, "trees_cut": trees_cut,
 		"players": players, "robots": robot_list, "machines": machines, "min_oxygen": min_oxygen,
 		"quest_index": quest_index, "money_earned": money_earned,
 		"seeds": seeds, "seeds_total": seeds_total, "planted": planted, "wood_chopped": wood_chopped,
-		"chapter": chapter, "metal_total": metal_total, "air_hold": air_hold,
+		"chapter": chapter, "metal_total": metal_total, "air_hold": air_hold, "pods": pod_list,
 	}
 
 
@@ -1308,6 +1439,9 @@ func _rpc_sync(s: Dictionary) -> void:
 	air_hold = float(s.get("air_hold", 0.0))
 	for r in s["robots"]:
 		robots.append({"pos": Vector3(r[0], 0, r[1]), "target": r[2], "cooldown": 0.0, "farm": bool(r[3]), "cutter": r.size() > 4 and bool(r[4])})
+	pods = []
+	for p in s.get("pods", []):
+		pods.append({"type": String(p[0]), "t": float(p[1])})
 	changed.emit()
 
 
@@ -1405,6 +1539,7 @@ func apply_save(d: Dictionary) -> void:
 		if int(trees[id]["farm"]) >= 0 and trees[id]["alive"]:
 			_reset_hp(trees[id])
 	_sync_robot_count()
+	_sync_pods()
 	var workers := int(d.get("farm_workers", 0))
 	for i in mini(workers, robots.size()):
 		robots[i]["farm"] = true

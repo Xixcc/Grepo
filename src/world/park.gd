@@ -6,7 +6,7 @@ extends Zone
 
 const HALF := 34.0
 const TREE_SEED := 20261214
-const TREE_COUNT := 56
+const TREE_COUNT := 86
 const PLAZA_R := 7.0
 const PATH_W := 2.6
 const LODGE_POS := Vector3(-15, 0, -24)
@@ -17,6 +17,10 @@ const BEDS := [Vector3(-15, 0, 10), Vector3(15, 0, 10), Vector3(-15, 0, -9), Vec
 const MOSS_ORIGIN := Vector3(-24, 0, -16)
 const ENTRANCE := Vector3(0, 0, -HALF + 4.0)
 const FIRST_TREE_ID := 100
+## Glass tree pods (bought at the market from the park on): two rows east of the kiosk.
+const POD_SPOTS := [Vector3(13.5, 0, -23.5), Vector3(17.2, 0, -23.5), Vector3(20.9, 0, -23.5), Vector3(24.6, 0, -23.5), Vector3(28.3, 0, -23.5),
+	Vector3(13.5, 0, -29.0), Vector3(17.2, 0, -29.0), Vector3(20.9, 0, -29.0), Vector3(24.6, 0, -29.0), Vector3(28.3, 0, -29.0)]
+const POD_YARD := Rect2(11.0, -31.8, 20.0, 11.5)
 const WATER_SHADER := preload("res://assets/shaders/water.gdshader")
 
 var _moss_nodes: Array = []
@@ -48,6 +52,7 @@ func build() -> void:
 	_build_beds()
 	_build_furniture()
 	_build_playground(Vector3(24, 0, 22))
+	build_pod_yard(POD_SPOTS, false, "POD_YARD_SIGN", Vector3(20.9, 0, -19.4))
 	spawn_trees(FIRST_TREE_ID, TREE_COUNT, Vector3.ZERO, Vector2(HALF - 2.5, HALF - 2.5), TREE_SEED, {"small": 0.35, "medium": 0.45, "big": 0.2}, 3.4)
 	scatter_nature(36, 777, HALF - 2.0)
 	for k in 3:
@@ -75,6 +80,8 @@ func grass_blocked(p: Vector3) -> bool:
 	for b in BEDS:
 		if absf(p.x - b.x) < 4.2 and absf(p.z - b.z) < 3.2:
 			return true
+	if POD_YARD.has_point(Vector2(p.x, p.z)):
+		return true
 	return false
 
 
@@ -94,6 +101,8 @@ func tree_blocked(p: Vector3) -> bool:
 			return true
 	if p.distance_to(Vector3(24, 0, 22)) < 7.0:
 		return true  # playground
+	if POD_YARD.grow(1.8).has_point(Vector2(p.x, p.z)):
+		return true  # tree pods
 	return false
 
 
@@ -341,6 +350,7 @@ func _build_playground(c: Vector3) -> void:
 
 func sync_visuals() -> void:
 	gate.refresh()
+	sync_pods("tree_pod", POD_SPOTS, false)
 	while _moss_nodes.size() < Game.level("moss_tank"):
 		var i := _moss_nodes.size()
 		var t := Node3D.new()

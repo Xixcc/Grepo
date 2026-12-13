@@ -12,8 +12,9 @@ const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
 const GRASS_TEX := preload("res://assets/polyhaven/textures/grass_detail.png")
 const PARK_POS := Vector3(0, 0, 62)
 const CITY_POS := Vector3(0, 0, 140)
+const ROCKET_POS := Vector3(0, 0, 224)
 ## Robots cross between the zones through the gate corridors at these z values.
-const ZONE_SPLITS := [27.0, 100.0]
+const ZONE_SPLITS := [27.0, 100.0, 180.0]
 const GRASS_CELL := 16.0
 
 var grass_color := Color(0.4, 0.6, 0.26)
@@ -21,6 +22,7 @@ var zones: Array[Zone] = []
 var garden: GardenZone
 var park: ParkZone
 var city: CityZone
+var rocket: RocketZone
 var player: Player
 var hud: Node
 var _env: Environment
@@ -46,17 +48,18 @@ func _ready() -> void:
 	park.position = PARK_POS
 	city = CityZone.new()
 	city.position = CITY_POS
-	for z in [garden, park, city]:
+	rocket = RocketZone.new()
+	rocket.position = ROCKET_POS
+	for z in [garden, park, city, rocket]:
 		z.level = self
 		add_child(z)
 		zones.append(z)
 		z.build()
-	_bounds = Rect2(-46, -38, 92, CITY_POS.z + CityZone.HALF + 10.0 + 38.0)
+	_bounds = Rect2(-46, -38, 92, ROCKET_POS.z + RocketZone.HALF + 10.0 + 38.0)
 	_build_corridor()
 	_build_terrain()
 	_build_grass()
 	_build_background_forest()
-	_build_rocket()
 	if GameLaunch.continue_save:
 		Game.apply_save(Platform.load_game(Game.slot))
 	elif GameLaunch.start_chapter > 1:
@@ -123,7 +126,8 @@ func _zone_at(p: Vector3, margin := 0.3) -> Zone:
 ## The stone paths between two zones' gates: [south end z, north end z, zone it leads into].
 func _corridors() -> Array:
 	return [[GardenZone.GARDEN_HALF, PARK_POS.z - ParkZone.HALF, 2],
-		[PARK_POS.z + ParkZone.HALF, CITY_POS.z - CityZone.HALF, 3]]
+		[PARK_POS.z + ParkZone.HALF, CITY_POS.z - CityZone.HALF, 3],
+		[CITY_POS.z + CityZone.HALF, ROCKET_POS.z - RocketZone.HALF, 4]]
 
 
 ## Zone the corridor at p leads into (0 = not in a corridor).
@@ -392,22 +396,6 @@ func _build_background_forest() -> void:
 	StaticBatcher.bake(holder)
 
 
-## The rocket on the horizon: the long-term goal is always visible.
-func _build_rocket() -> void:
-	var rocket := Node3D.new()
-	rocket.position = Vector3(85, 0, 200)
-	add_child(rocket)
-	Shapes.use("metal")
-	Shapes.box(rocket, Vector3(14, 1, 14), Color(0.6, 0.6, 0.62), Vector3(0, 0.5, 0))
-	for x in [-5.0, 5.0]:
-		for z in [-5.0, 5.0]:
-			Shapes.box(rocket, Vector3(0.6, 34, 0.6), Color(0.85, 0.45, 0.2), Vector3(x, 17, z))
-	Shapes.cyl(rocket, 2.6, 2.6, 16, Color(0.92, 0.92, 0.95), Vector3(0, 9, 0), 16)
-	Shapes.use("")
-	StaticBatcher.bake(rocket)
-	Shapes.label(rocket, "?", Vector3(0, 24, 0), 600, Color(1, 1, 1, 0.8)).billboard = BaseMaterial3D.BILLBOARD_ENABLED
-
-
 func _spawn_player() -> void:
 	player = Player.new()
 	var spawn := GardenZone.SPAWN
@@ -495,6 +483,9 @@ func _sync_visual_counts() -> void:
 		if type == "lumber_factory":
 			mn.position = city.factory_spot()
 			mn.rotation.y = PI
+		elif type == "bio_refinery":
+			mn.position = rocket.refinery_spot() + Vector3(0, 0, -3.0 + slot * 6.0)
+			mn.rotation.y = PI
 		else:
 			var spots: Array = GardenZone.YARD_BENCH if type == "bench" else GardenZone.YARD_SAWMILL
 			mn.position = spots[mini(slot, spots.size() - 1)]
@@ -526,6 +517,10 @@ func _build_cart() -> Node3D:
 	c.scale = Vector3.ONE * 0.01
 	create_tween().tween_property(c, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	return c
+
+
+func float_text(text: String, pos: Vector3, col := Color(1, 0.92, 0.45)) -> void:
+	_float_text(text, pos, col)
 
 
 func _float_text(text: String, pos: Vector3, col := Color(1, 0.92, 0.45)) -> void:
@@ -585,7 +580,20 @@ func _autoshot() -> void:
 		Game.request_assign(1)
 		Game.request_assign(1)
 		Game.money = 1234.0
-	if GameLaunch.dev_ui == "farm":
+	if GameLaunch.dev_setup == "pods" or GameLaunch.dev_setup == "rocket":
+		Game.money = 1.0e9
+		Game.products["metal"] = 1.0e6
+		Game.products["biofuel"] = 1.0e6
+		var ids := ["tree_pod", "tree_pod", "tree_pod", "tree_pod", "tree_pod", "tree_pod", "tree_dome", "tree_dome", "tree_dome"]
+		if GameLaunch.dev_setup == "rocket":
+			ids = Game.ROCKET_PARTS + ["bio_refinery", "bio_refinery", "salvage_drone", "salvage_drone", "algae_reactor", "algae_reactor", "algae_reactor"]
+		for id in ids:
+			Game.request_buy(id)
+		Game.money = 123456.0
+	if GameLaunch.dev_ui == "rocket":
+		await get_tree().create_timer(0.5).timeout
+		hud.open_rocket()
+	elif GameLaunch.dev_ui == "farm":
 		await get_tree().create_timer(0.5).timeout
 		hud.open_farm()
 	elif GameLaunch.dev_ui == "zone":

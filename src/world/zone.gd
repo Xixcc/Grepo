@@ -10,6 +10,8 @@ var number := 1
 var half := Vector2(26, 26)
 var tree_styles := {}
 var _local_trees: Array[Vector3] = []
+## Glass tree pods standing in this zone (see build_pod_yard / sync_pods).
+var _pod_nodes: Array = []
 
 
 ## Build everything (the zone is already in the scene tree, so to_global works).
@@ -232,3 +234,52 @@ func scatter_nature(count: int, seed_value: int, rect_half: float) -> void:
 		var name: String = Props.NATURE[rng.randi() % Props.NATURE.size()]
 		Props.place(holder, name, p, rng.randf() * TAU, rng.randf_range(0.8, 1.3), 55.0)
 		placed += 1
+
+
+# ------------------------------------------------------------------ glass tree pods
+
+## Concrete pads where the pods of this zone will stand, with a sign. Pods are bought at the market.
+func build_pod_yard(spots: Array, big: bool, sign_key: String, sign_pos: Vector3) -> void:
+	var holder := Node3D.new()
+	add_child(holder)
+	var r := 2.9 if big else 1.7
+	Shapes.use("stone")
+	var lo := Vector3(INF, 0, INF)
+	var hi := Vector3(-INF, 0, -INF)
+	for p in spots:
+		lo = Vector3(minf(lo.x, p.x), 0, minf(lo.z, p.z))
+		hi = Vector3(maxf(hi.x, p.x), 0, maxf(hi.z, p.z))
+	var size := hi - lo + Vector3(r * 2 + 1.6, 0, r * 2 + 2.6)
+	Shapes.box(holder, Vector3(size.x, 0.08, size.z), Color(0.62, 0.61, 0.58), (lo + hi) / 2 + Vector3(0, 0.04, 0.5))
+	for p in spots:
+		var pad := CylinderMesh.new()
+		pad.top_radius = r
+		pad.bottom_radius = r + 0.05
+		pad.height = 0.12
+		pad.radial_segments = 20
+		Shapes.mesh(holder, pad, Color(0.5, 0.5, 0.5), p + Vector3(0, 0.08, 0))
+	Shapes.use("paint")
+	for p in spots:
+		for k in 8:
+			var a := k * TAU / 8
+			Shapes.box(holder, Vector3(0.3, 0.02, 0.12), Color(0.95, 0.75, 0.15), p + Vector3(cos(a) * (r - 0.2), 0.15, sin(a) * (r - 0.2)), Vector3(0, -a, 0))
+	Shapes.use("metal")
+	Shapes.box(holder, Vector3(0.14, 2.6, 0.14), Color(0.3, 0.32, 0.35), sign_pos + Vector3(-1.4, 1.3, 0))
+	Shapes.box(holder, Vector3(0.14, 2.6, 0.14), Color(0.3, 0.32, 0.35), sign_pos + Vector3(1.4, 1.3, 0))
+	Shapes.use("paint")
+	Shapes.box(holder, Vector3(3.2, 0.8, 0.1), Color(0.2, 0.4, 0.3), sign_pos + Vector3(0, 2.3, 0))
+	Shapes.use("")
+	Shapes.label(self, tr(sign_key), sign_pos + Vector3(0, 2.3, 0.08), 40, Color(0.85, 1.0, 0.75))
+	Shapes.label(self, tr(sign_key), sign_pos + Vector3(0, 2.3, -0.08), 40, Color(0.85, 1.0, 0.75)).rotation.y = PI
+
+
+## Adds a pod node for every pod of `type` the team owns (in purchase order, one per spot).
+func sync_pods(type: String, spots: Array, big: bool) -> void:
+	var idx: Array = Game.pod_indices(type)
+	while _pod_nodes.size() < mini(idx.size(), spots.size()):
+		var i := _pod_nodes.size()
+		var pod := TreePod.new()
+		pod.position = spots[i]
+		add_child(pod)
+		pod.build(int(idx[i]), big, level)
+		_pod_nodes.append(pod)

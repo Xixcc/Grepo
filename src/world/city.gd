@@ -7,7 +7,7 @@ extends Zone
 
 const HALF := 36.0
 const TREE_SEED := 20261215
-const TREE_COUNT := 44
+const TREE_COUNT := 94
 const FIRST_TREE_ID := 300
 const SCRAP_FIRST_ID := 3000
 const STREET_W := 6.0
@@ -17,7 +17,11 @@ const WORKSHOP_POS := Vector3(-17, 0, -26)
 const KIOSK_POS := Vector3(8, 0, -27)
 const FACTORY_POS := Vector3(16, 0, 15)
 const ELECTRO_ORIGIN := Vector3(-24, 0, -11)
-const GARDEN_POS := Vector3(-16, 0, 16)
+const GARDEN_POS := Vector3(-16, 0, 28)
+## Big bio-domes (chapter 3+): two rows in the north-west block.
+const DOME_SPOTS := [Vector3(-8.8, 0, 11.0), Vector3(-15.3, 0, 11.0), Vector3(-21.8, 0, 11.0),
+	Vector3(-8.8, 0, 18.0), Vector3(-15.3, 0, 18.0), Vector3(-21.8, 0, 18.0)]
+const DOME_YARD := Rect2(-25.2, 7.4, 19.8, 14.4)
 const SCRAP_YARD := Rect2(10, -34, 17, 22)
 const SCRAP := [Vector3(14, 0, -31), Vector3(19, 0, -29), Vector3(24, 0, -31), Vector3(16, 0, -24),
 	Vector3(21, 0, -22), Vector3(25, 0, -26), Vector3(13, 0, -17), Vector3(19, 0, -15), Vector3(24, 0, -18),
@@ -54,12 +58,13 @@ func build() -> void:
 	_build_scrap_yard()
 	_build_factory_site()
 	_build_community_garden()
+	build_pod_yard(DOME_SPOTS, true, "DOME_YARD_SIGN", Vector3(-15.3, 0, 6.2))
 	_build_street_furniture()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 991
 	for i in SCRAP.size():
 		add_tree(SCRAP_FIRST_ID + i, "scrap", SCRAP[i], rng)
-	spawn_trees(FIRST_TREE_ID, TREE_COUNT, Vector3.ZERO, Vector2(HALF - 3.0, HALF - 3.0), TREE_SEED, {"small": 0.3, "medium": 0.45, "big": 0.25}, 3.6)
+	spawn_trees(FIRST_TREE_ID, TREE_COUNT, Vector3.ZERO, Vector2(HALF - 3.0, HALF - 3.0), TREE_SEED, {"small": 0.3, "medium": 0.45, "big": 0.25}, 2.9)
 	scatter_nature(24, 515, HALF - 3.0)
 
 
@@ -85,6 +90,8 @@ func grass_blocked(p: Vector3) -> bool:
 		return true
 	if absf(p.x - ELECTRO_ORIGIN.x - 2.4) < 4.6 and absf(p.z - ELECTRO_ORIGIN.z - 1.2) < 3.4:
 		return true
+	if DOME_YARD.grow(0.6).has_point(Vector2(p.x, p.z)):
+		return true
 	return false
 
 
@@ -105,6 +112,8 @@ func tree_blocked(p: Vector3) -> bool:
 	if absf(p.x - ELECTRO_ORIGIN.x - 2.4) < 6.0 and absf(p.z - ELECTRO_ORIGIN.z - 1.2) < 5.0:
 		return true
 	if absf(p.x - GARDEN_POS.x) < 6.5 and absf(p.z - GARDEN_POS.z) < 5.5:
+		return true
+	if DOME_YARD.grow(1.8).has_point(Vector2(p.x, p.z)):
 		return true
 	return false
 
@@ -315,7 +324,7 @@ func _build_street_furniture() -> void:
 			Shapes.solid(self, Vector3(0.3, 3.0, 0.3), Vector3(side * (STREET_W / 2 + 0.8), 1.5, z))
 		z += 9.0
 		i += 1
-	for p in [Vector3(-5.2, 0, 11.0), Vector3(5.2, 0, -14.0), Vector3(-12.0, 0, -5.2)]:
+	for p in [Vector3(-5.2, 0, 25.0), Vector3(5.2, 0, -14.0), Vector3(-12.0, 0, -5.2)]:
 		Props.place(self, "painted_wooden_bench", p, PI / 2 if p.x > 0 else -PI / 2)
 	# bins and a bus stop shelter by the junction
 	Shapes.use("metal")
@@ -333,6 +342,7 @@ func _build_street_furniture() -> void:
 
 func sync_visuals() -> void:
 	gate.refresh()
+	sync_pods("tree_dome", DOME_SPOTS, true)
 	_site.visible = Game.level("lumber_factory") == 0
 	while _electro_nodes.size() < Game.level("electrolysis"):
 		var i := _electro_nodes.size()

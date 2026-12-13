@@ -20,6 +20,8 @@ func _ready() -> void:
 	_test_tree_farm()
 	_test_chapter2()
 	_test_chapter3()
+	_test_pods()
+	_test_chapter4()
 	await _test_scene_boots()
 	print("\n%s: %d failure(s)" % ["FAILED" if failures else "ALL TESTS PASSED", failures])
 	get_tree().quit(1 if failures else 0)
@@ -418,7 +420,9 @@ func _test_chapter3() -> void:
 	for i in 31:
 		Game.oxygen = 90.0
 		Game.simulate(10.0)
-	check(Game.goal_met(), "city goal met after 5 clean minutes")
+	check(not Game.goal_met(), "city goal also needs the rocket base gate money")
+	Game.money = Game.gate_price()
+	check(Game.goal_met(), "city goal met after 5 clean minutes + gate money")
 	var s3: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
 	Game.new_run("test")
 	for i in 3:
@@ -431,6 +435,115 @@ func _test_chapter3() -> void:
 	check(Game.chapter == 2 and Game.products["metal"] == 0.0 and Game.products["plank"] == 3.0 and Game.robots.size() == 3, "old park save migrates")
 
 
+func _test_pods() -> void:
+	print("glass tree pods")
+	Game.new_run("test")
+	Game.chapter = 1
+	Game.start()
+	Game.money = 1.0e7
+	check(not Game.item_available("tree_pod"), "no pods in the garden chapter")
+	Game.chapter = 2
+	check(Game.item_available("tree_pod") and not Game.item_available("tree_dome"), "small pod opens in the park, the dome later")
+	check(Game.item_max("tree_pod") == 6, "6 pods in the park")
+	Game.request_buy("tree_pod")
+	check(Game.pods.size() == 1 and Game.pods[0]["type"] == "tree_pod", "pod bought")
+	Game.pods[0]["t"] = 0.0
+	var w0 := Game.wood
+	var cycle := Game.pod_cycle_seconds("tree_pod")
+	check(is_equal_approx(cycle, 22.5), "pod cycle 20 s grow + 2.5 s cut (%.1f)" % cycle)
+	Game.oxygen = 90.0
+	for i in 230:
+		Game.simulate(0.1)
+		Game.oxygen = 90.0
+	check(is_equal_approx(Game.wood - w0, 40.0 * 4.0), "one cut in the park gives 40 x4 wood (%.0f)" % (Game.wood - w0))
+	check(Game.wood_chopped >= 160.0, "pod wood counts as chopped wood")
+	var r0 := Game.oxygen_rate()
+	Game.request_buy("fertilizer")
+	check(Game.pod_cycle_seconds("tree_pod") < cycle, "fertilizer speeds up the pods")
+	check(is_equal_approx(Game.oxygen_rate(), r0), "pods need no oxygen")
+	Game.chapter = 3
+	check(Game.item_available("tree_dome") and Game.item_max("tree_pod") == 8, "big dome in the city, more pods")
+	Game.products["metal"] = 0.0
+	check(not Game.item_info("tree_dome", Net.local_id())["can_buy"], "dome needs metal")
+	Game.products["metal"] = 500.0
+	Game.request_buy("tree_dome")
+	check(Game.pod_indices("tree_dome").size() == 1 and Game.products["metal"] == 350.0, "dome built with 150 metal")
+	check(Game.pod_yield("tree_dome") == 4000.0 and Game.pod_yield("tree_pod") == 400.0, "dome gives 10x a pod; both follow the zone")
+	check(Game.pod_wood_per_min() > 0.0, "pod output shown per minute")
+	var s: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
+	Game.new_run("test")
+	Game.apply_save(s)
+	check(Game.pods.size() == 2, "pods come back after loading")
+
+
+func _test_chapter4() -> void:
+	print("chapter 4 (rocket base)")
+	Game.new_run("test")
+	for i in 4:
+		Game.register_tree(500 + i, "medium", Vector3(i * 3.0, 0, 224), 4)
+	Game.zone_splits = [27.0, 100.0, 180.0]
+	Game.chapter = 3
+	Game.start()
+	Game.oxygen = 80.0
+	check(not Game.item_available("rocket_pad") and not Game.item_available("plasma_saw"), "rocket items hidden before the gate")
+	check(Game.zone_of(Vector3(0, 0, 224)) == 4, "fourth zone along the map")
+	check(Game.gate_price() == 150000.0, "rocket base gate price %.0f" % Game.gate_price())
+	Game.money = 150000.0
+	Game.request_open_gate()
+	check(Game.chapter == 4 and Game.money == 0.0, "rocket base gate bought")
+	check(Game.trees[500]["max_hp"] == 80.0, "base pines are tough (hp x8)")
+	for id in ["plasma_saw", "salvage_drone", "algae_reactor", "bio_refinery"]:
+		check(Game.items_unlocked_by(4).has(id), "new at the base: " + id)
+	check(not Game.items_unlocked_by(4).has("rocket_pad"), "rocket parts are not listed as shop items")
+	check(Game.item_max("robot") == 24 and Game.item_max("tree_dome") == 6 and Game.item_max("tree_pod") == 10, "limits raised again")
+	# rocket parts go in order and cost money + metal (fuel costs biofuel)
+	Game.money = 1.0e8
+	Game.products["metal"] = 100.0
+	var pad := Game.item_info("rocket_pad", Net.local_id())
+	check(pad["costs"].get("metal", 0.0) == 500.0 and not pad["can_buy"], "launch pad needs 500 metal")
+	check(Game.item_info("rocket_engine", Net.local_id())["reason"] == "SHOP_NEEDS_PART", "engines wait for the pad")
+	Game.products["metal"] = 20000.0
+	for id in Game.ROCKET_PARTS:
+		Game.request_buy(id)
+	check(Game.rocket_parts_done() == 5 and Game.level("rocket_fuel") == 0, "five parts built, fuelling needs biofuel")
+	check(Game.products["metal"] == 20000.0 - 12000.0, "parts used 12000 metal (%.0f)" % Game.products["metal"])
+	# biofuel from the refinery
+	Game.request_buy("bio_refinery")
+	check(Game.machines.size() == 1 and Game.machines[0]["type"] == "bio_refinery", "refinery built")
+	Game.wood = 40000.0
+	Game.request_deposit(0)
+	for i in 400:
+		Game.simulate(1.0)
+		Game.oxygen = 90.0
+	check(Game.made["biofuel"] >= 19000.0, "refinery makes biofuel (%.0f)" % Game.made["biofuel"])
+	Game.request_sell("all")
+	check(Game.products["biofuel"] >= 19000.0, "sell all keeps the biofuel")
+	Game.products["biofuel"] = 30000.0
+	check(not Game.goal_met(), "goal waits for the fuel")
+	Game.request_buy("rocket_fuel")
+	check(Game.rocket_ready() and Game.products["biofuel"] == 0.0, "rocket fuelled")
+	Game.oxygen = 60.0
+	check(not Game.goal_met(), "goal needs 70% oxygen")
+	Game.oxygen = 75.0
+	check(Game.goal_met(), "rocket base goal met")
+	# drones and algae
+	var m0 := float(Game.products["metal"])
+	Game.request_buy("salvage_drone")
+	Game.simulate(10.0)
+	check(Game.products["metal"] > m0 + 30.0, "salvage drone brings metal (%.0f)" % (Game.products["metal"] - m0))
+	var r0 := Game.oxygen_rate()
+	Game.request_buy("algae_reactor")
+	check(is_equal_approx(Game.oxygen_rate() - r0, 2.5), "algae reactor +2.5 oxygen/s")
+	var s: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
+	Game.new_run("test")
+	Game.apply_save(s)
+	check(Game.chapter == 4 and Game.rocket_ready() and Game.machines[0]["type"] == "bio_refinery", "rocket base survives save/load")
+	# a chapter 3 save from before the rocket base loads fine
+	Game.new_run("test")
+	Game.apply_save({"version": 5, "chapter": 3, "money": 5000.0, "products": {"metal": 40.0, "beam": 3.0}, "owned": {"electrolysis": 2}})
+	check(Game.chapter == 3 and Game.products["biofuel"] == 0.0 and Game.products["metal"] == 40.0 and Game.pods.is_empty(), "old city save migrates")
+
+
 func _test_scene_boots() -> void:
 	print("scene")
 	Game.slot = "test"
@@ -439,7 +552,12 @@ func _test_scene_boots() -> void:
 	root.add_child(scene)
 	for i in 30:
 		await get_tree().process_frame
-	check(Game.trees.size() == 184, "world spawns 40 garden + 56 park + 44 city trees, 12 scrap heaps, 32 factory trees (%d)" % Game.trees.size())
+	check(Game.trees.size() == 394, "world spawns 50 garden + 86 park + 94 city + 110 rocket base trees, 22 scrap heaps, 32 factory trees (%d)" % Game.trees.size())
+	var per_zone := {}
+	for t in Game.trees.values():
+		if int(t["farm"]) < 0 and t["kind"] != "scrap":
+			per_zone[int(t["zone"])] = int(per_zone.get(int(t["zone"]), 0)) + 1
+	check(per_zone.get(1, 0) < per_zone.get(2, 0) and per_zone.get(2, 0) < per_zone.get(3, 0) and per_zone.get(3, 0) < per_zone.get(4, 0), "later zones have more trees %s" % str(per_zone))
 	check(Game.plots.size() == 24, "park has 24 planting spots (%d)" % Game.plots.size())
 	check(Game.chapter == 1 and Game.running, "game running in chapter 1")
 	var p = scene.get("player")
@@ -476,6 +594,50 @@ func _test_scene_boots() -> void:
 		if c is RobotWorker and c._cutter:
 			cutters += 1
 	check(cutters == 1, "cutting machine spawned")
+	# pods: a small one in the park, a big dome in the city
+	Game.money = 999999.0
+	Game.products["metal"] = 5000.0
+	Game.request_buy("tree_pod")
+	Game.request_buy("tree_dome")
+	for i in 5:
+		await get_tree().process_frame
+	var pods := []
+	for c in scene.find_children("*", "TreePod", true, false):
+		pods.append(c)
+	check(pods.size() == 2, "tree pod and bio-dome stand in the world (%d)" % pods.size())
+	var big_pod_in_city := false
+	for pd in pods:
+		if pd.big and scene.city.outside(pd.global_position) < 0.0:
+			big_pod_in_city = true
+	check(big_pod_in_city, "bio-dome stands in the city garden")
+	# rocket base
+	Game.money = 999999.0
+	Game.oxygen = 90.0
+	Game.request_open_gate()
+	for i in 10:
+		await get_tree().process_frame
+	check(Game.chapter == 4, "rocket base gate opens from the city")
+	Game.money = 1.0e8
+	Game.products["metal"] = 50000.0
+	Game.products["biofuel"] = 50000.0
+	Game.request_buy("bio_refinery")
+	Game.request_buy("salvage_drone")
+	Game.request_buy("algae_reactor")
+	for id in Game.ROCKET_PARTS:
+		Game.request_buy(id)
+	for i in 10:
+		await get_tree().process_frame
+	check(Game.rocket_ready(), "rocket fully built")
+	var refinery: Node3D = null
+	for c in scene.get_children():
+		if c is MachineNode and c.type == "bio_refinery":
+			refinery = c
+	check(refinery != null and scene.rocket.outside(refinery.global_position) < 0.0, "refinery stands in the rocket base")
+	check(scene.rocket._stages["rocket_capsule"].visible and not scene.rocket._site.visible, "rocket parts appear on the pad")
+	scene.hud.open_rocket()
+	await get_tree().process_frame
+	check(scene.hud._shop != null and scene.hud._shop.store == "rocket", "rocket assembly panel opens")
+	scene.hud._close_modal()
 	scene.queue_free()
 	await get_tree().process_frame
 	var menu: Node = load("res://scenes/main_menu.tscn").instantiate()

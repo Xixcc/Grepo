@@ -5,7 +5,7 @@ extends Zone
 ## park once the team can pay for it.
 
 const TREE_SEED := 20261213
-const TREE_COUNT := 40
+const TREE_COUNT := 50
 const GARDEN_HALF := 26.0
 const HOUSE_POS := Vector3(0, 0, -20)
 const COUNTER_POS := Vector3(5.5, 0, -4.5)

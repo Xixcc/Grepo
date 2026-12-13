@@ -11,14 +11,16 @@ const SECTIONS := {
 	"market": ["sell", "workers", "machines", "oxygen", "farm"],
 	"house": ["tools", "body", "trade", "nature"],
 	"farm": ["farm"],
+	"rocket": ["rocket"],
 }
 const SECTION_ICON := {
 	"sell": "coin", "workers": "robot", "machines": "sawmill", "oxygen": "potted_plant", "farm": "tree_farm",
-	"tools": "iron_axe", "body": "boots", "trade": "haggle", "nature": "seed_luck",
+	"tools": "iron_axe", "body": "boots", "trade": "haggle", "nature": "seed_luck", "rocket": "rocket_capsule",
 }
-const ITEM_ORDER := ["iron_axe", "steel_axe", "chainsaw", "laser_cutter", "sharpen", "magnet", "boots", "lungs", "haggle", "seed_luck",
-	"robot", "robot_upgrade", "cutter", "feeder", "cart", "bench", "sawmill", "lumber_factory", "potted_plant", "moss_tank",
-	"electrolysis", "sprinkler", "tree_farm", "farm_plot", "fertilizer"]
+const ITEM_ORDER := ["iron_axe", "steel_axe", "chainsaw", "laser_cutter", "plasma_saw", "sharpen", "magnet", "boots", "lungs", "haggle", "seed_luck",
+	"robot", "robot_upgrade", "cutter", "salvage_drone", "feeder", "cart", "bench", "sawmill", "lumber_factory", "bio_refinery", "potted_plant", "moss_tank",
+	"electrolysis", "algae_reactor", "sprinkler", "tree_farm", "farm_plot", "fertilizer", "tree_pod", "tree_dome",
+	"rocket_pad", "rocket_engine", "rocket_tank", "rocket_body", "rocket_capsule", "rocket_fuel"]
 
 var store := "market"
 var _section := ""
@@ -33,6 +35,7 @@ var _sell_total: Label
 var _farm_labels := {}
 var _assign_minus: Button
 var _assign_plus: Button
+var _rocket_labels := {}
 
 
 func _init(p_store := "market") -> void:
@@ -104,15 +107,15 @@ func _build_header() -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
 	m.add_child(h)
-	var head_icon: String = {"market": "coin", "house": "boots", "farm": "tree_farm"}[store]
+	var head_icon: String = {"market": "coin", "house": "boots", "farm": "tree_farm", "rocket": "rocket_capsule"}[store]
 	h.add_child(UI.icon(head_icon, 58))
 	var titles := VBoxContainer.new()
 	titles.add_theme_constant_override("separation", 0)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(titles)
-	var key: String = {"market": "SHOP_TITLE", "house": "HOUSE_TITLE", "farm": "FARM_TITLE"}[store]
+	var key: String = {"market": "SHOP_TITLE", "house": "HOUSE_TITLE", "farm": "FARM_TITLE", "rocket": "ROCKET_TITLE"}[store]
 	titles.add_child(UI.ink(tr(key), 30, UI.INK_1, true))
-	var intro: String = {"market": "MARKET_INTRO", "house": "HOUSE_INTRO", "farm": "FARM_INTRO"}[store]
+	var intro: String = {"market": "MARKET_INTRO", "house": "HOUSE_INTRO", "farm": "FARM_INTRO", "rocket": "ROCKET_INTRO"}[store]
 	var sub := UI.ink(tr(intro), 16, UI.INK_2)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(sub)
@@ -169,6 +172,7 @@ func _show_section(section: String) -> void:
 	_rows.clear()
 	_sell_rows.clear()
 	_farm_labels.clear()
+	_rocket_labels.clear()
 	_sell_all = null
 	_assign_minus = null
 	_assign_plus = null
@@ -179,6 +183,8 @@ func _show_section(section: String) -> void:
 	_content.add_child(blurb)
 	if store == "farm":
 		_content.add_child(_farm_status())
+	if store == "rocket":
+		_content.add_child(_rocket_status())
 	if section == "sell":
 		_content.add_child(_sell_all_card())
 	var grid := GridContainer.new()
@@ -188,7 +194,7 @@ func _show_section(section: String) -> void:
 	_content.add_child(grid)
 	if section == "sell":
 		for p in Game.PRODUCTS:
-			if Game.chapter >= 3 or not p in ["beam", "metal"]:
+			if (Game.chapter >= 3 or not p in ["beam", "metal"]) and (Game.chapter >= 4 or p != "biofuel"):
 				grid.add_child(_sell_card(p))
 	else:
 		for id in _section_items(section):
@@ -300,7 +306,7 @@ func _farm_status() -> Control:
 	grid.add_theme_constant_override("v_separation", 4)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(grid)
-	for k in ["FARM_READY", "FARM_REGROW", "FARM_OUTPUT", "FARM_IDLE"]:
+	for k in ["FARM_READY", "FARM_REGROW", "FARM_OUTPUT", "FARM_IDLE", "FARM_PODS"]:
 		grid.add_child(UI.ink(tr(k), 16, UI.INK_2))
 		var val := UI.ink("", 17, UI.INK_1, true)
 		grid.add_child(val)
@@ -325,6 +331,33 @@ func _farm_status() -> Control:
 	_assign_plus = UI.action_button("+", func() -> void: Game.request_assign(1))
 	_assign_plus.custom_minimum_size = Vector2(54, 54)
 	row.add_child(_assign_plus)
+	return parts[0]
+
+
+## Rocket assembly: how far the rocket is, and the launch button (Part 2).
+func _rocket_status() -> Control:
+	var parts := _card()
+	var h: HBoxContainer = parts[1]
+	(parts[0] as PanelContainer).add_theme_stylebox_override("panel", UI.pad(UI.paper_box(Color("e8eef8"), 18, Color("c9d6ea"), 6), 20, 16))
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 6)
+	h.add_child(v)
+	var head := UI.ink("", 20, UI.INK_1, true)
+	v.add_child(head)
+	var bar := UI.bar(Color(0.35, 0.55, 0.9), 18.0)
+	bar.max_value = Game.ROCKET_PARTS.size()
+	v.add_child(bar)
+	var stock := UI.ink("", 15, UI.INK_2)
+	stock.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(stock)
+	var launch := UI.action_button(tr("ROCKET_LAUNCH_SOON"), func() -> void: pass, Color("5b7fbf"))
+	launch.custom_minimum_size = Vector2(230, 56)
+	launch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	launch.disabled = true
+	launch.tooltip_text = tr("ROCKET_LAUNCH_TIP")
+	h.add_child(launch)
+	_rocket_labels = {"head": head, "bar": bar, "stock": stock, "launch": launch}
 	return parts[0]
 
 
@@ -376,7 +409,20 @@ func _stats(id: String) -> String:
 			return tr("STAT_FARM_PLOT") % [int(d["trees"]), Game.farm_tree_count()]
 		"fertilizer":
 			return tr("STAT_FERTILIZER") % [int(float(d["regrow_speed_per_level"]) * 100), int(round(Game.farm_regrow_seconds()))]
-		"iron_axe", "steel_axe", "chainsaw", "laser_cutter":
+		"tree_pod", "tree_dome":
+			var cyc := Game.pod_cycle_seconds(id)
+			return tr("STAT_POD") % [int(round(cyc)), Num.fmt(Game.pod_yield(id)), Num.fmt(Game.pod_yield(id) * 60.0 / cyc), Game.pod_indices(id).size()]
+		"salvage_drone":
+			var per := float(d.get("metal_per_sec", 0.0)) * Game.metal_mult()
+			return tr("STAT_DRONE") % [Num.fmt(per), Num.fmt(per * Game.level("salvage_drone"))]
+		"algae_reactor":
+			return tr("STAT_ELECTRO") % [Num.rate(float(d["oxygen_per_sec"])), Num.fmt(Game.stock("metal"))]
+		"bio_refinery":
+			var per_min := 60.0 / float(d["seconds_per_unit"])
+			return tr("STAT_REFINERY") % [Num.fmt(per_min), int(d["capacity"]), Num.fmt(Game.stock("biofuel"))]
+		"rocket_pad", "rocket_engine", "rocket_tank", "rocket_body", "rocket_capsule", "rocket_fuel":
+			return tr("STAT_ROCKET_PART") % [Game.ROCKET_PARTS.find(id) + 1, Game.ROCKET_PARTS.size()]
+		"iron_axe", "steel_axe", "chainsaw", "laser_cutter", "plasma_saw":
 			var t := Balance.tool_def(int(d["tier"]))
 			var now := Game.wood_per_tree(me, "medium")
 			var sharpen := 1.0 + Game.level("sharpen") * float(Game.item_def("sharpen")["wood_mult_per_level"])
@@ -417,6 +463,12 @@ func refresh() -> void:
 		_farm_labels["FARM_IDLE"].text = str(Game.robots.size() - Game.farm_workers())
 		_assign_minus.disabled = Game.farm_workers() == 0
 		_assign_plus.disabled = not Game.farm_built() or Game.farm_workers() >= Game.robots.size()
+		_farm_labels["FARM_PODS"].text = tr("FARM_PODS_VALUE") % [Game.pods.size(), Num.fmt(Game.pod_wood_per_min())]
+	if _rocket_labels.has("head"):
+		var done := Game.rocket_parts_done()
+		_rocket_labels["head"].text = tr("ROCKET_READY") if Game.rocket_ready() else tr("ROCKET_PROGRESS") % [done, Game.ROCKET_PARTS.size()]
+		_rocket_labels["bar"].value = done
+		_rocket_labels["stock"].text = tr("ROCKET_STOCK") % [Num.fmt(floorf(Game.stock("metal"))), Num.fmt(floorf(Game.stock("biofuel")))]
 	for id in _rows:
 		var info := Game.item_info(id, Net.local_id())
 		var row: Dictionary = _rows[id]
@@ -436,8 +488,9 @@ func refresh() -> void:
 		else:
 			var price: float = info["price"]
 			buy.text = tr("SHOP_FREE") if price <= 0.0 else "%s %s" % [Num.fmt(price), cur]
-			if float(info["metal"]) > 0.0:
-				buy.text += "  +  " + tr("SHOP_METAL_COST") % Num.fmt(float(info["metal"]))
+			var costs: Dictionary = info["costs"]
+			for k in costs:
+				buy.text += "  +  " + Num.fmt(float(costs[k])) + " " + tr("PRODUCT_" + String(k).to_upper())
 			buy.disabled = not info["can_buy"]
 
 

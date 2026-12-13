@@ -17,6 +17,9 @@ func build(p_index: int, p_type: String) -> void:
 	if type == "lumber_factory":
 		_build_factory()
 		return
+	if type == "bio_refinery":
+		_build_refinery()
+		return
 	var big := type == "sawmill"
 	var w := 2.6 if big else 2.0
 	var cs := CollisionShape3D.new()
@@ -134,6 +137,62 @@ func _build_factory() -> void:
 	create_tween().tween_property(self, "scale", Vector3.ONE, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
+## Rocket base biofuel refinery: a wood hopper, two green fermentation tanks, a distillation
+## column with a turning fan on top. Same [E] to load wood.
+func _build_refinery() -> void:
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(6.0, 3.0, 4.0)
+	cs.shape = shape
+	cs.position = Vector3(0, 1.5, 0)
+	add_child(cs)
+	var st := Node3D.new()
+	add_child(st)
+	var steel := Color(0.5, 0.53, 0.57)
+	Shapes.use("stone")
+	Shapes.box(st, Vector3(6.4, 0.3, 4.4), Color(0.55, 0.55, 0.56), Vector3(0, 0.15, 0))
+	Shapes.use("metal")
+	for x in [-1.6, 0.2]:
+		Shapes.cyl(st, 0.85, 0.85, 3.2, steel.lightened(0.2), Vector3(x, 1.9, -0.4), 16)
+		Shapes.cyl(st, 0.9, 0.9, 0.25, steel.darkened(0.2), Vector3(x, 3.55, -0.4), 16)
+	Shapes.cyl(st, 0.45, 0.5, 6.0, steel, Vector3(2.0, 3.2, -0.6), 12)
+	for k in 4:
+		Shapes.cyl(st, 0.55, 0.55, 0.12, steel.darkened(0.25), Vector3(2.0, 1.4 + k * 1.3, -0.6), 12)
+	Shapes.box(st, Vector3(4.0, 0.16, 0.16), Color(0.35, 0.36, 0.38), Vector3(0.2, 3.1, 0.6))
+	Shapes.box(st, Vector3(0.16, 2.8, 0.16), Color(0.35, 0.36, 0.38), Vector3(-2.6, 1.7, 0.6))
+	# hopper the wood goes into
+	Shapes.box(st, Vector3(1.4, 0.9, 1.4), Color(0.85, 0.6, 0.18), Vector3(-2.3, 1.9, 1.2))
+	Shapes.box(st, Vector3(1.0, 1.0, 1.0), steel.darkened(0.1), Vector3(-2.3, 0.8, 1.2))
+	Shapes.use("paint")
+	for x in [-1.6, 0.2]:
+		Shapes.cyl(st, 0.87, 0.87, 0.5, Color(0.3, 0.62, 0.3), Vector3(x, 2.2, -0.4), 16)
+	Shapes.use("")
+	StaticBatcher.bake(st)
+	_blade = Node3D.new()
+	_blade.position = Vector3(2.0, 6.4, -0.6)
+	add_child(_blade)
+	Shapes.use("metal")
+	for k in 3:
+		Shapes.box(_blade, Vector3(1.2, 0.04, 0.22), Color(0.85, 0.86, 0.9), Vector3.ZERO, Vector3(0, k * TAU / 3, 0)).position = Vector3(cos(k * TAU / 3), 0, -sin(k * TAU / 3)) * 0.5
+	Shapes.use("bark")
+	_log_pile = Node3D.new()
+	_log_pile.position = Vector3(-2.3, 0, 2.6)
+	add_child(_log_pile)
+	for i in 6:
+		var l := Shapes.cyl(_log_pile, 0.18, 0.18, 1.2, Color(0.55, 0.36, 0.2), Vector3(-0.4 + (i % 3) * 0.4, 0.2 + (i / 3) * 0.34, 0), 8)
+		l.rotation.z = PI / 2
+	Shapes.use("")
+	_feeder = Node3D.new()
+	add_child(_feeder)
+	Shapes.use("metal")
+	Shapes.box(_feeder, Vector3(0.5, 0.08, 2.0), Color(0.25, 0.25, 0.28), Vector3(-3.4, 0.7, 1.6))
+	Shapes.use("")
+	_label = Shapes.label(self, "", Vector3(0, 7.4, 0), 44)
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	scale = Vector3.ONE * 0.01
+	create_tween().tween_property(self, "scale", Vector3.ONE, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+
 func hint() -> String:
 	return tr("HINT_MACHINE") % Num.fmt(floorf(Game.wood))
 
@@ -152,12 +211,12 @@ func _process(delta: float) -> void:
 	var q := float(m["queue"])
 	var working := q >= 1.0
 	if working:
-		_blade.rotate_object_local(Vector3.FORWARD, delta * 18.0 * Game.chop_mult())
+		_blade.rotate_object_local(Vector3.UP if type == "bio_refinery" else Vector3.FORWARD, delta * 18.0 * Game.chop_mult())
 	var name_key := "ITEM_" + type.to_upper()
 	var status := tr("MACHINE_QUEUE") % Num.fmt(floorf(q)) if working else tr("MACHINE_IDLE")
 	_label.text = "%s\n%s" % [tr(name_key), status]
 	_label.modulate = Color(0.75, 1.0, 0.7) if working else Color(1, 0.85, 0.6)
-	var step := 8.0 if type != "lumber_factory" else 300.0
+	var step: float = {"lumber_factory": 300.0, "bio_refinery": 2000.0}.get(type, 8.0)
 	for i in _log_pile.get_child_count():
 		_log_pile.get_child(i).visible = q > i * step
 	_feeder.visible = Game.level("feeder") > 0

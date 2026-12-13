@@ -141,6 +141,9 @@
     },
     "metal": {
       "price": 6.0
+    },
+    "biofuel": {
+      "price": 5.0
     }
   },
   "tools": [
@@ -178,6 +181,13 @@
       "damage": 14.0,
       "wood_mult": 4.5,
       "swing_time": 0.26
+    },
+    {
+      "id": "plasma_saw",
+      "price": 450000.0,
+      "damage": 26.0,
+      "wood_mult": 6.5,
+      "swing_time": 0.24
     }
   ],
   "_items_comment": "store = market (otomasyon, pazar) veya house (kişisel geliştirmeler, ev). Fiyatlar para cinsinden.",
@@ -202,7 +212,8 @@
       "max": 8,
       "wood_mult_per_level": 0.2,
       "max_from_chapter": {
-        "3": 12
+        "3": 12,
+        "4": 16
       }
     },
     "boots": {
@@ -212,7 +223,8 @@
       "max": 5,
       "speed_per_level": 0.08,
       "max_from_chapter": {
-        "3": 7
+        "3": 7,
+        "4": 8
       }
     },
     "lungs": {
@@ -229,7 +241,8 @@
       "max": 5,
       "sell_bonus_per_level": 0.1,
       "max_from_chapter": {
-        "3": 8
+        "3": 8,
+        "4": 10
       }
     },
     "chainsaw": {
@@ -255,7 +268,8 @@
       "max": 6,
       "max_from_chapter": {
         "2": 12,
-        "3": 18
+        "3": 18,
+        "4": 24
       },
       "hits_per_sec": 0.35,
       "wood_mult": 0.6,
@@ -370,7 +384,10 @@
       "base_price": 1500.0,
       "max": 5,
       "metal_mult_per_level": 0.3,
-      "from_chapter": 3
+      "from_chapter": 3,
+      "max_from_chapter": {
+        "4": 8
+      }
     },
     "cutter": {
       "store": "market",
@@ -382,7 +399,10 @@
       "damage": 4.0,
       "wood_mult": 1.0,
       "oxygen_cost": 0.35,
-      "from_chapter": 3
+      "from_chapter": 3,
+      "max_from_chapter": {
+        "4": 8
+      }
     },
     "lumber_factory": {
       "store": "market",
@@ -403,7 +423,151 @@
       "metal_cost": 30,
       "max": 6,
       "oxygen_per_sec": 1.0,
+      "from_chapter": 3,
+      "max_from_chapter": {
+        "4": 8
+      }
+    },
+    "tree_pod": {
+      "store": "market",
+      "section": "farm",
+      "base_price": 2500.0,
+      "max": 6,
+      "max_from_chapter": {
+        "3": 8,
+        "4": 10
+      },
+      "grow_seconds": 20.0,
+      "chop_seconds": 2.5,
+      "wood": 40.0,
+      "from_chapter": 2
+    },
+    "tree_dome": {
+      "store": "market",
+      "section": "farm",
+      "base_price": 40000.0,
+      "metal_cost": 150,
+      "max": 3,
+      "max_from_chapter": {
+        "4": 6
+      },
+      "grow_seconds": 30.0,
+      "chop_seconds": 4.0,
+      "wood": 400.0,
       "from_chapter": 3
+    },
+    "plasma_saw": {
+      "store": "house",
+      "section": "tools",
+      "kind": "tool",
+      "tier": 5,
+      "requires_tier": 4,
+      "from_chapter": 4
+    },
+    "salvage_drone": {
+      "store": "market",
+      "section": "workers",
+      "base_price": 150000.0,
+      "max": 6,
+      "metal_per_sec": 4.0,
+      "from_chapter": 4
+    },
+    "algae_reactor": {
+      "store": "market",
+      "section": "oxygen",
+      "base_price": 250000.0,
+      "metal_cost": 600,
+      "max": 6,
+      "oxygen_per_sec": 2.5,
+      "from_chapter": 4
+    },
+    "bio_refinery": {
+      "store": "market",
+      "section": "machines",
+      "base_price": 400000.0,
+      "metal_cost": 800,
+      "max": 2,
+      "output": "biofuel",
+      "seconds_per_unit": 0.02,
+      "oxygen_cost": 0.6,
+      "capacity": 20000,
+      "from_chapter": 4
+    },
+    "rocket_pad": {
+      "store": "rocket",
+      "section": "rocket",
+      "kind": "rocket",
+      "base_price": 300000.0,
+      "max": 1,
+      "costs": {
+        "metal": 500
+      },
+      "from_chapter": 4
+    },
+    "rocket_engine": {
+      "store": "rocket",
+      "section": "rocket",
+      "kind": "rocket",
+      "base_price": 900000.0,
+      "max": 1,
+      "costs": {
+        "metal": 1500
+      },
+      "from_chapter": 4,
+      "requires": "rocket_pad",
+      "requires_key": "SHOP_NEEDS_PART"
+    },
+    "rocket_tank": {
+      "store": "rocket",
+      "section": "rocket",
+      "kind": "rocket",
+      "base_price": 1800000.0,
+      "max": 1,
+      "costs": {
+        "metal": 2500
+      },
+      "from_chapter": 4,
+      "requires": "rocket_engine",
+      "requires_key": "SHOP_NEEDS_PART"
+    },
+    "rocket_body": {
+      "store": "rocket",
+      "section": "rocket",
+      "kind": "rocket",
+      "base_price": 3000000.0,
+      "max": 1,
+      "costs": {
+        "metal": 3500
+      },
+      "from_chapter": 4,
+      "requires": "rocket_tank",
+      "requires_key": "SHOP_NEEDS_PART"
+    },
+    "rocket_capsule": {
+      "store": "rocket",
+      "section": "rocket",
+      "kind": "rocket",
+      "base_price": 4500000.0,
+      "max": 1,
+      "costs": {
+        "metal": 4000
+      },
+      "from_chapter": 4,
+      "requires": "rocket_body",
+      "requires_key": "SHOP_NEEDS_PART"
+    },
+    "rocket_fuel": {
+      "store": "rocket",
+      "section": "rocket",
+      "kind": "rocket",
+      "base_price": 250000.0,
+      "max": 1,
+      "costs": {
+        "biofuel": 30000
+      },
+      "from_chapter": 4,
+      "requires": "rocket_capsule",
+      "requires_key": "SHOP_NEEDS_PART"
     }
   },
   "chapters": {
@@ -433,6 +597,22 @@
       "wood_mult": 10.0,
       "hp_mult": 4.0,
       "seed_chance": 0.25
+    },
+    "4": {
+      "id": "rocket_base",
+      "gate_price": 150000.0,
+      "min_oxygen": 70.0,
+      "wood_mult": 25.0,
+      "hp_mult": 8.0,
+      "seed_chance": 0.2,
+      "needs_items": [
+        "rocket_pad",
+        "rocket_engine",
+        "rocket_tank",
+        "rocket_body",
+        "rocket_capsule",
+        "rocket_fuel"
+      ]
     }
   },
   "quests": {
@@ -630,6 +810,12 @@
         "reward": 500
       },
       {
+        "id": "pod_1",
+        "type": "tree_pod",
+        "target": 1,
+        "reward": 600
+      },
+      {
         "id": "goal_park",
         "type": "goal",
         "target": 1,
@@ -710,7 +896,99 @@
         "reward": 5000
       },
       {
+        "id": "dome_1",
+        "type": "tree_dome",
+        "target": 1,
+        "reward": 6000
+      },
+      {
         "id": "goal_city",
+        "type": "goal",
+        "target": 1,
+        "reward": 0
+      }
+    ],
+    "4": [
+      {
+        "id": "base_tree",
+        "type": "trees_cut",
+        "target": 1,
+        "reward": 5000
+      },
+      {
+        "id": "drone_1",
+        "type": "salvage_drone",
+        "target": 1,
+        "reward": 8000
+      },
+      {
+        "id": "refinery_1",
+        "type": "bio_refinery",
+        "target": 1,
+        "reward": 15000
+      },
+      {
+        "id": "biofuel_2000",
+        "type": "made_biofuel",
+        "target": 2000,
+        "reward": 15000
+      },
+      {
+        "id": "rocket_pad",
+        "type": "rocket_pad",
+        "target": 1,
+        "reward": 25000
+      },
+      {
+        "id": "algae_1",
+        "type": "algae_reactor",
+        "target": 1,
+        "reward": 20000
+      },
+      {
+        "id": "dome_3",
+        "type": "tree_dome",
+        "target": 3,
+        "reward": 20000
+      },
+      {
+        "id": "rocket_engine",
+        "type": "rocket_engine",
+        "target": 1,
+        "reward": 40000
+      },
+      {
+        "id": "plasma",
+        "type": "tool",
+        "target": 5,
+        "reward": 30000
+      },
+      {
+        "id": "rocket_tank",
+        "type": "rocket_tank",
+        "target": 1,
+        "reward": 50000
+      },
+      {
+        "id": "rocket_body",
+        "type": "rocket_body",
+        "target": 1,
+        "reward": 60000
+      },
+      {
+        "id": "rocket_capsule",
+        "type": "rocket_capsule",
+        "target": 1,
+        "reward": 80000
+      },
+      {
+        "id": "rocket_fuel",
+        "type": "rocket_fuel",
+        "target": 1,
+        "reward": 100000
+      },
+      {
+        "id": "goal_rocket",
         "type": "goal",
         "target": 1,
         "reward": 0

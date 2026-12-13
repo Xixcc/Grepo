@@ -246,7 +246,7 @@ ITEM_TREE_FARM_DESC	Bahçenin batısında sera ve 8 ağaçlık blok. Ağaçlar k
 ITEM_FARM_PLOT	Fabrika genişletme	Factory expansion
 ITEM_FARM_PLOT_DESC	Fabrikaya 8 ağaçlık yeni bir blok ekler.	Adds a new 8-tree block to the factory.
 ITEM_FERTILIZER	Gübre	Fertilizer
-ITEM_FERTILIZER_DESC	Fabrikadaki ağaçlar daha hızlı yeniden büyür.	Factory trees grow back faster.
+ITEM_FERTILIZER_DESC	Fabrikadaki ağaçlar ve fanuslardaki ağaçlar daha hızlı büyür.	Factory trees and the trees in the pods grow back faster.
 STAT_FARM	%d ağaç · %d sn'de yeniden büyür	%d trees · regrow in %d s
 STAT_FARM_PLOT	+%d ağaç · şu an %d ağaç	+%d trees · %d trees now
 STAT_FERTILIZER	Her seviye +%%%d hız · şu an %d sn	+%d%% speed per level · now %d s
@@ -308,3 +308,79 @@ QUEST_ELECTRO_3	3 elektroliz cihazına çık	Run 3 electrolysis units
 QUEST_AIR_HOLD	Oksijeni %60 üstünde 5 dakika aralıksız tut	Keep oxygen above 60% for 5 minutes in a row
 QUEST_GOAL_CITY	Şehir bahçesinin hedefini tamamla	Finish the city garden goal
 ACH_CHAPTER3	Şehir nefes alıyor	The city can breathe
+HINT_POD	[E] Ağaç fanusu · döngü başına %s odun · %d sn	[E] Tree pod · %s wood per cycle · %d s
+POD_GROWING	Büyüyor · %%%d	Growing · %d%%
+POD_CUTTING	Kesiliyor!	Cutting!
+POD_YARD_SIGN	AĞAÇ FANUSLARI	TREE PODS
+DOME_YARD_SIGN	BİYOKUBBELER	BIO-DOMES
+ITEM_TREE_POD	Ağaç fanusu	Tree pod
+ITEM_TREE_POD_DESC	Parktaki fanus alanına kurulur. Cam fanusta bir ağaç büyür, testere keser, odun kendiliğinden stoğa gelir. Robot gerekmez.	Set up in the park's pod yard. A tree grows inside the glass, a saw cuts it and the wood goes straight to your stock. No robots needed.
+ITEM_TREE_DOME	Biyokubbe	Bio-dome
+ITEM_TREE_DOME_DESC	Fanusun büyük modeli, şehir bahçesinde. Koca bir ağaç yetiştirir: her kesimde 10 kat odun. Yapımı metal ister.	The big pod, in the city garden. Grows a huge tree: 10x the wood every cut. It is built with metal.
+STAT_POD	Her %d sn'de +%s odun · tanesi ~%s odun/dk · sende %d tane	Every %d s +%s wood · ~%s wood/min each · you have %d
+FARM_PODS	Fanuslar	Pods
+FARM_PODS_VALUE	%d tane · ~%s odun/dk	%d · ~%s wood/min
+ITEM_PLASMA_SAW	Plazma testere	Plasma saw
+ITEM_PLASMA_SAW_DESC	Roket üssünün dev çamlarını bile birkaç vuruşta keser. Elindeki en güçlü alet.	Cuts even the rocket base's giant pines in a few hits. The strongest tool there is.
+ITEM_SALVAGE_DRONE	Hurda dronu	Salvage drone
+ITEM_SALVAGE_DRONE_DESC	Roket üssündeki eski roket hurdasının üstünde uçar ve kendi kendine metal toplar.	Flies over the old rocket scrap at the base and collects metal on its own.
+STAT_DRONE	Tanesi +%s metal/sn · toplam %s metal/sn	+%s metal/s each · %s metal/s in total
+ITEM_ALGAE_REACTOR	Alg reaktörü	Algae reactor
+ITEM_ALGAE_REACTOR_DESC	Yeşil alg dolu tüpler: bir elektroliz cihazının iki buçuk katı oksijen. Yapımı metal ister.	Tubes full of green algae: two and a half times the oxygen of an electrolysis unit. It is built with metal.
+ITEM_BIO_REFINERY	Biyoyakıt rafinerisi	Biofuel refinery
+ITEM_BIO_REFINERY_DESC	Odunu roket yakıtına çevirir. Biyoyakıt satılabilir ama asıl işi roketi doldurmak.	Turns wood into rocket fuel. Biofuel can be sold, but it is really for filling the rocket.
+STAT_REFINERY	Dakikada %s biyoyakıt · %d odun alır · elindeki biyoyakıt: %s	%s biofuel per minute · holds %d wood · biofuel you have: %s
+PRODUCT_BIOFUEL	Biyoyakıt	Biofuel
+ITEM_ROCKET_PAD	Fırlatma rampası	Launch pad
+ITEM_ROCKET_PAD_DESC	Roketin oturacağı beton kaide ve servis kulesi. Montaj buradan başlar.	The concrete mount and the service tower the rocket stands on. Assembly starts here.
+ITEM_ROCKET_ENGINE	Motorlar	Engines
+ITEM_ROCKET_ENGINE_DESC	Dört motor, motor bölmesi ve kanatçıklar.	Four engines, the engine bay and the fins.
+ITEM_ROCKET_TANK	Yakıt tankı	Fuel tank
+ITEM_ROCKET_TANK_DESC	Roketin en büyük parçası: biyoyakıtı taşıyan ana tank.	The biggest part of the rocket: the main tank that carries the biofuel.
+ITEM_ROCKET_BODY	Üst gövde	Upper body
+ITEM_ROCKET_BODY_DESC	Bağlantı halkası ve üst gövde.	The interstage ring and the upper body.
+ITEM_ROCKET_CAPSULE	Kapsül	Capsule
+ITEM_ROCKET_CAPSULE_DESC	Ekibin oturacağı kapsül ve kaçış kulesi.	The capsule the crew will ride in, with its escape tower.
+ITEM_ROCKET_FUEL	Yakıt dolumu	Fuelling
+ITEM_ROCKET_FUEL_DESC	Tankı rafineriden gelen biyoyakıtla doldur. Son adım.	Fill the tank with biofuel from the refinery. The last step.
+SHOP_NEEDS_PART	Önce önceki parça	Previous part first
+SHOP_BRANCH_ROCKET	Roket	Rocket
+SHOP_BLURB_ROCKET	Roketi parça parça kur. Her parça para ve metal ister, doldurmak için biyoyakıt gerekir.	Build the rocket part by part. Every part costs money and metal; fuelling it takes biofuel.
+ROCKET_TITLE	Roket montajı	Rocket assembly
+ROCKET_INTRO	Parçaları sırayla kur. Hepsi bitince roket rampada fırlatmaya hazır bekler.	Build the parts in order. When all are done the rocket stands ready on the pad.
+ROCKET_PROGRESS	Roket: %d / %d parça	Rocket: %d / %d parts
+ROCKET_READY	Roket hazır! Fırlatmaya hazır bekliyor.	The rocket is ready and waiting for launch!
+ROCKET_STOCK	Elindeki metal: %s · biyoyakıt: %s	Metal you have: %s · biofuel: %s
+ROCKET_LAUNCH_SOON	FIRLAT · 2. kısımda	LAUNCH · in Part 2
+ROCKET_LAUNCH_TIP	Fırlatma ve uzay, oyunun 2. kısmında geliyor.	The launch and space come in Part 2 of the game.
+STAT_ROCKET_PART	Parça %d / %d	Part %d of %d
+HINT_ROCKET	[E] Roket montajı	[E] Rocket assembly
+ROCKET_SIGN	ROKET ÜSSÜ	ROCKET BASE
+ROCKET_CONSOLE	ROKET MONTAJI	ROCKET ASSEMBLY
+ROCKET_NAME	OKSİJEN-1	OXYGEN-1
+CONTROL_SIGN	KONTROL MERKEZİ	MISSION CONTROL
+PAD_SITE	Fırlatma rampası arsası	Launch pad plot
+REFINERY_SITE	Rafineri arsası	Refinery plot
+HUD_GATE_READY_3	Roket üssü kapısını açabilirsin! Şehir bahçesinin kuzey kapısına git.	You can open the rocket base gate! Go to the city garden's north gate.
+HUD_GOAL_4	Hedef: roketi parça parça kur ve yakıtını doldur, oksijeni %%%d üstünde tut	Goal: build the rocket part by part, fuel it and keep oxygen above %d%%
+HUD_ROCKET_PROGRESS	Roket: %d / %d parça · Oksijen: %%%d / %%%d	Rocket: %d / %d parts · Oxygen: %d%% / %d%%
+HUD_GOAL_DONE_4	Roket hazır! 1. kısım tamam. Fırlatma 2. kısımda.	The rocket is ready! Part 1 is done. The launch comes in Part 2.
+ZONE_OPENED_TITLE_4	Roket üssü açıldı!	The rocket base is open!
+ZONE_OPENED_BODY_4	Şehrin kuzey kapısından geç. Üssün çamları çok sert ama 25 kat odun veriyor. Kontrol merkezinde yeni aletler, pazarda dron, alg reaktörü ve biyoyakıt rafinerisi var. Rampadaki montaj konsolundan roketi parça parça kur.	Go through the city's north gate. The base's pines are very tough but give 25x the wood. Mission control has new tools; the market has drones, algae reactors and a biofuel refinery. Build the rocket part by part at the assembly console by the pad.
+QUEST_POD_1	Parka bir ağaç fanusu kur	Set up a tree pod in the park
+QUEST_DOME_1	Şehirde bir biyokubbe kur	Build a bio-dome in the city
+QUEST_BASE_TREE	Roket üssünde ilk ağacını kes	Cut your first tree at the rocket base
+QUEST_DRONE_1	Bir hurda dronu al	Buy a salvage drone
+QUEST_REFINERY_1	Biyoyakıt rafinerisini kur	Build the biofuel refinery
+QUEST_BIOFUEL_2000	%d biyoyakıt üret	Make %d biofuel
+QUEST_ROCKET_PAD	Fırlatma rampasını kur	Build the launch pad
+QUEST_ALGAE_1	Bir alg reaktörü kur	Build an algae reactor
+QUEST_DOME_3	%d biyokubbeye çık	Run %d bio-domes
+QUEST_ROCKET_ENGINE	Motorları tak	Fit the engines
+QUEST_PLASMA	Kontrol merkezinden plazma testereyi al	Get the plasma saw at mission control
+QUEST_ROCKET_TANK	Yakıt tankını kur	Build the fuel tank
+QUEST_ROCKET_BODY	Üst gövdeyi kur	Build the upper body
+QUEST_ROCKET_CAPSULE	Kapsülü yerleştir	Put the capsule on top
+QUEST_ROCKET_FUEL	Roketin yakıtını doldur	Fuel the rocket
+QUEST_GOAL_ROCKET	Roket üssünün hedefini tamamla	Finish the rocket base goal
+ACH_CHAPTER4	Rampada hazır	Ready on the pad

@@ -44,6 +44,11 @@ func _build_visual() -> void:
 	_pivot = Node3D.new()
 	add_child(_pivot)
 	var info := TreeArt.build(_pivot, style, height, rng)
+	# far zones' trees are skipped by the GPU (the open map has a few hundred of them)
+	var view: float = [75.0, 100.0, 130.0][Settings.graphics]
+	for c in _pivot.find_children("*", "GeometryInstance3D", true, false):
+		(c as GeometryInstance3D).visibility_range_end = view
+		(c as GeometryInstance3D).visibility_range_end_margin = 10.0
 	leaf_color = info["leaf_color"]
 	_bark = info["bark_color"]
 	_trunk_r = info["trunk_r"]

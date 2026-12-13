@@ -400,6 +400,137 @@ def _(d):
     d.text((215, 345), 'O2', fill=INK, font_size=56)
 
 
+def pod(d, cx, w, h, top, tree_s):
+    """A glass pod with a tree inside: plinth, glass, cap."""
+    rrect(d, (cx - w // 2 - 18, top + h, cx + w // 2 + 18, top + h + 46), 10, fill=hexc('5b636b'))
+    d.rectangle((cx - w // 2 - 18, top + h + 10, cx + w // 2 + 18, top + h + 22), fill=hexc('f2c230'))
+    rrect(d, (cx - w // 2, top, cx + w // 2, top + h), 30, fill=(215, 245, 255, 150), outline=hexc('9fd8ec'), width=8)
+    tree(d, cx, top + h - 46 * tree_s - 10, tree_s)
+    rrect(d, (cx - w // 2 - 12, top - 26, cx + w // 2 + 12, top + 8), 10, fill=hexc('5b636b'))
+
+
+@icon('tree_pod', '#6fb36b')
+def _(d):
+    pod(d, 256, 170, 220, 110, 1.1)
+
+
+@icon('tree_dome', '#3f8a5a')
+def _(d):
+    rrect(d, (90, 350, 422, 404), 12, fill=hexc('5b636b'))
+    d.rectangle((90, 362, 422, 376), fill=hexc('f2c230'))
+    d.chord((110, 110, 402, 420), 180, 360, fill=(215, 245, 255, 150), outline=hexc('9fd8ec'), width=8)
+    d.rectangle((110, 262, 402, 352), fill=(215, 245, 255, 150))
+    d.line([(110, 262), (110, 352)], fill=hexc('9fd8ec'), width=8)
+    d.line([(402, 262), (402, 352)], fill=hexc('9fd8ec'), width=8)
+    tree(d, 256, 250, 1.6)
+
+
+@icon('plasma_saw', '#7a4fd0')
+def _(d):
+    line(d, (150, 390), (280, 220), 40, hexc('3a3f47'))
+    rrect(d, (230, 130, 420, 250), 40, fill=hexc('b48cff'))
+    d.ellipse((300, 150, 380, 230), fill=hexc('f0e6ff'))
+    for k in range(6):
+        a = math.radians(k * 60)
+        line(d, (340, 190), (340 + math.cos(a) * 90, 190 + math.sin(a) * 90), 10, hexc('e6d6ff'))
+    sparkle(d, 150, 160, 40, hexc('f0e6ff'))
+
+
+@icon('salvage_drone', '#5f7d95')
+def _(d):
+    rrect(d, (176, 220, 336, 290), 24, fill=WHITE)
+    for x in (130, 382):
+        line(d, (256, 250), (x, 200), 14, INK)
+        d.ellipse((x - 62, 186, x + 62, 214), fill=hexc('2b3440'))
+    rrect(d, (226, 290, 286, 330), 8, fill=GOLD)
+    line(d, (256, 330), (256, 372), 8, INK)
+    d.arc((216, 352, 296, 420), 0, 180, fill=STEEL_D, width=14)
+
+
+@icon('algae_reactor', '#2f9e60')
+def _(d):
+    rrect(d, (130, 340, 382, 410), 16, fill=STEEL)
+    for x in (150, 262):
+        rrect(d, (x, 120, x + 100, 345), 40, fill=hexc('5fd37a'))
+        for k, y in enumerate((170, 230, 290)):
+            r = 14 - k * 3
+            d.ellipse((x + 50 - r, y - r, x + 50 + r, y + r), fill=(255, 255, 255, 200))
+    d.text((212, 350), 'O2', fill=INK, font_size=56)
+
+
+@icon('bio_refinery', '#8aa13a')
+def _(d):
+    rrect(d, (100, 360, 412, 410), 10, fill=hexc('8c98a4'))
+    for x in (130, 220):
+        rrect(d, (x, 190, x + 80, 365), 24, fill=STEEL)
+        d.rectangle((x, 250, x + 80, 280), fill=hexc('4caf50'))
+    rrect(d, (320, 110, 370, 365), 14, fill=STEEL_D)
+    line(d, (210, 220), (320, 220), 14, INK)
+    d.polygon([(330, 70), (360, 70), (345, 40)], fill=hexc('7fd35b'))
+
+
+@icon('biofuel', '#6aa33a')
+def _(d):
+    rrect(d, (170, 140, 342, 400), 30, fill=hexc('4caf50'))
+    rrect(d, (210, 100, 302, 150), 12, fill=hexc('3d8f34'))
+    d.polygon([(256, 200), (300, 280), (256, 340), (212, 280)], fill=hexc('d9f99d'))
+
+
+def rocket_base(d, upto):
+    body = hexc('f4f5f7')
+    if upto >= 1:
+        rrect(d, (120, 380, 392, 420), 10, fill=hexc('9aa1a8'))
+        rrect(d, (360, 110, 392, 380), 4, fill=hexc('e8743a'))
+    if upto >= 2:
+        d.polygon([(206, 330), (176, 390), (226, 380)], fill=hexc('e8743a'))
+        d.polygon([(306, 330), (336, 390), (286, 380)], fill=hexc('e8743a'))
+        rrect(d, (216, 320, 296, 380), 10, fill=hexc('4b525a'))
+    if upto >= 3:
+        rrect(d, (216, 210, 296, 325), 10, fill=body)
+        d.rectangle((216, 260, 296, 278), fill=hexc('e8743a'))
+    if upto >= 4:
+        rrect(d, (220, 150, 292, 214), 10, fill=body)
+        d.rectangle((220, 175, 292, 186), fill=hexc('3b6fd0'))
+    if upto >= 5:
+        d.polygon([(220, 152), (292, 152), (256, 80)], fill=body)
+        d.ellipse((244, 110, 268, 134), fill=hexc('3b6fd0'))
+
+
+@icon('rocket_pad', '#5c6f86')
+def _(d):
+    rocket_base(d, 1)
+    for k in range(3):
+        d.rectangle((150 + k * 70, 340, 190 + k * 70, 380), fill=hexc('f2c230'))
+
+
+@icon('rocket_engine', '#5c6f86')
+def _(d):
+    rocket_base(d, 2)
+
+
+@icon('rocket_tank', '#5c6f86')
+def _(d):
+    rocket_base(d, 3)
+
+
+@icon('rocket_body', '#5c6f86')
+def _(d):
+    rocket_base(d, 4)
+
+
+@icon('rocket_capsule', '#3b5a8a')
+def _(d):
+    rocket_base(d, 5)
+
+
+@icon('rocket_fuel', '#3f8a5a')
+def _(d):
+    rocket_base(d, 5)
+    for k, (x, y) in enumerate(((330, 250), (360, 220), (345, 290))):
+        d.ellipse((x - 26 + k * 4, y - 26, x + 26, y + 26), fill=(255, 255, 255, 200))
+    sparkle(d, 160, 150, 36, hexc('d9f99d'))
+
+
 def render(name):
     color, fn = ICONS[name]
     im, d = badge(color)
