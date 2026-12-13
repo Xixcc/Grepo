@@ -271,6 +271,8 @@ func _process(delta: float) -> void:
 		tr("PRODUCT_PLANK"), Num.fmt(Game.products["plank"]), tr("PRODUCT_FINE_PLANK"), Num.fmt(Game.products["fine_plank"])]
 	if Game.chapter >= 2:
 		_goods.text += "  ·  %s %s" % [tr("PRODUCT_SEED"), Num.fmt(floorf(Game.seeds))]
+	if Game.chapter >= 3:
+		_goods.text += "\n%s %s  ·  %s %s" % [tr("PRODUCT_BEAM"), Num.fmt(floorf(Game.products["beam"])), tr("PRODUCT_METAL"), Num.fmt(floorf(Game.products["metal"]))]
 	var cur := tr("CURRENCY")
 	if Game.goal_met():
 		_goal.text = tr("HUD_GATE_READY_%d" % Game.chapter) if Game.has_next_chapter() else tr("HUD_GOAL_DONE_%d" % Game.chapter)
@@ -278,14 +280,24 @@ func _process(delta: float) -> void:
 	elif Game.chapter == 1:
 		_goal.text = tr("HUD_GOAL_1") % [Num.fmt(Game.gate_price()), cur, int(Game.oxygen_goal())]
 		_goal.add_theme_color_override("font_color", UI.CREAM)
+	elif Game.chapter == 3:
+		_goal.text = tr("HUD_GOAL_3") % [Num.fmt(Game.wood_goal()), int(Game.oxygen_goal()), int(Game.hold_goal() / 60.0)]
+		_goal.add_theme_color_override("font_color", UI.CREAM)
 	else:
 		_goal.text = tr("HUD_GOAL_%d" % Game.chapter) % [Game.plant_goal(), Num.fmt(Game.wood_goal()), int(Game.oxygen_goal())]
 		_goal.add_theme_color_override("font_color", UI.CREAM)
-	if Game.chapter == 1:
+	if Game.chapter == 3:
+		var hold := int(minf(Game.air_hold, Game.hold_goal()))
+		var built := Game.level("lumber_factory") > 0
+		_goal_trees.text = tr("HUD_CITY_PROGRESS") % ["✔" if built else "✘", Num.fmt(minf(floorf(Game.wood_chopped), Game.wood_goal())), Num.fmt(Game.wood_goal()),
+			"%d:%02d" % [hold / 60, hold % 60], "%d:%02d" % [int(Game.hold_goal()) / 60, int(Game.hold_goal()) % 60]]
+	elif Game.chapter == 1:
 		_goal_trees.text = tr("HUD_GATE_PROGRESS") % [Num.fmt(minf(Game.money, Game.gate_price())), Num.fmt(Game.gate_price()), cur]
 	else:
 		_goal_trees.text = tr("HUD_PARK_PROGRESS") % [mini(Game.planted, Game.plant_goal()), Game.plant_goal(),
 			Num.fmt(minf(floorf(Game.wood_chopped), Game.wood_goal())), Num.fmt(Game.wood_goal())]
+		if Game.has_next_chapter():
+			_goal_trees.text += "  ·  " + tr("HUD_GATE_PROGRESS") % [Num.fmt(minf(Game.money, Game.gate_price())), Num.fmt(Game.gate_price()), cur]
 	_idle_check -= delta
 	if _idle_check <= 0.0:
 		_idle_check = 45.0
@@ -336,7 +348,9 @@ func _update_quest() -> void:
 	_quest_bar.visible = true
 	_quest_bar.max_value = target
 	_quest_bar.value = prog
-	if String(q["type"]) == "oxygen":
+	if String(q["type"]) == "air_hold":
+		_quest_count.text = "%d:%02d / %d:%02d" % [int(prog) / 60, int(prog) % 60, int(target) / 60, int(target) % 60]
+	elif String(q["type"]) == "oxygen":
 		_quest_count.text = "%d%% / %d%%" % [int(prog), int(target)]
 	elif String(q["type"]) == "goal":
 		_quest_count.text = ""

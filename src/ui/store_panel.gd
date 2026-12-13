@@ -16,9 +16,9 @@ const SECTION_ICON := {
 	"sell": "coin", "workers": "robot", "machines": "sawmill", "oxygen": "potted_plant", "farm": "tree_farm",
 	"tools": "iron_axe", "body": "boots", "trade": "haggle", "nature": "seed_luck",
 }
-const ITEM_ORDER := ["iron_axe", "steel_axe", "chainsaw", "sharpen", "boots", "lungs", "haggle", "seed_luck",
-	"robot", "robot_upgrade", "feeder", "cart", "bench", "sawmill", "potted_plant", "moss_tank", "sprinkler",
-	"tree_farm", "farm_plot", "fertilizer"]
+const ITEM_ORDER := ["iron_axe", "steel_axe", "chainsaw", "laser_cutter", "sharpen", "magnet", "boots", "lungs", "haggle", "seed_luck",
+	"robot", "robot_upgrade", "cutter", "feeder", "cart", "bench", "sawmill", "lumber_factory", "potted_plant", "moss_tank",
+	"electrolysis", "sprinkler", "tree_farm", "farm_plot", "fertilizer"]
 
 var store := "market"
 var _section := ""
@@ -188,7 +188,8 @@ func _show_section(section: String) -> void:
 	_content.add_child(grid)
 	if section == "sell":
 		for p in Game.PRODUCTS:
-			grid.add_child(_sell_card(p))
+			if Game.chapter >= 3 or not p in ["beam", "metal"]:
+				grid.add_child(_sell_card(p))
 	else:
 		for id in _section_items(section):
 			grid.add_child(_item_card(id))
@@ -357,13 +358,25 @@ func _stats(id: String) -> String:
 				Num.fmt(per_min), Num.fmt(gain), cur, int(d["capacity"])]
 		"potted_plant":
 			return tr("STAT_PLANT") % Num.rate(float(d["oxygen_per_sec"]))
+		"electrolysis":
+			return tr("STAT_ELECTRO") % [Num.rate(float(d["oxygen_per_sec"])), Num.fmt(Game.stock("metal"))]
+		"lumber_factory":
+			var per_min := 60.0 / float(d["seconds_per_unit"])
+			var gain := (Game.sell_price("beam") - Game.sell_price("wood")) * per_min
+			return tr("STAT_MACHINE") % [Num.fmt(Game.sell_price("wood")), Num.fmt(Game.sell_price("beam")), cur,
+				Num.fmt(per_min), Num.fmt(gain), cur, int(d["capacity"])]
+		"cutter":
+			var hps := float(d["hits_per_sec"])
+			return tr("STAT_CUTTER") % [Num.fmt(float(d["damage"])), Num.fmt(hps), Num.fmt(Game.robot_hits_per_sec())]
+		"magnet":
+			return tr("STAT_MAGNET") % [int(float(d["metal_mult_per_level"]) * 100), Num.fmt(Game.metal_per_hit(me))]
 		"tree_farm":
 			return tr("STAT_FARM") % [int(d["trees"]), int(d["regrow_seconds"])]
 		"farm_plot":
 			return tr("STAT_FARM_PLOT") % [int(d["trees"]), Game.farm_tree_count()]
 		"fertilizer":
 			return tr("STAT_FERTILIZER") % [int(float(d["regrow_speed_per_level"]) * 100), int(round(Game.farm_regrow_seconds()))]
-		"iron_axe", "steel_axe", "chainsaw":
+		"iron_axe", "steel_axe", "chainsaw", "laser_cutter":
 			var t := Balance.tool_def(int(d["tier"]))
 			var now := Game.wood_per_tree(me, "medium")
 			var sharpen := 1.0 + Game.level("sharpen") * float(Game.item_def("sharpen")["wood_mult_per_level"])
@@ -423,6 +436,8 @@ func refresh() -> void:
 		else:
 			var price: float = info["price"]
 			buy.text = tr("SHOP_FREE") if price <= 0.0 else "%s %s" % [Num.fmt(price), cur]
+			if float(info["metal"]) > 0.0:
+				buy.text += "  +  " + tr("SHOP_METAL_COST") % Num.fmt(float(info["metal"]))
 			buy.disabled = not info["can_buy"]
 
 

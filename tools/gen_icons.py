@@ -329,6 +329,77 @@ def _(d):
     sparkle(d, 256, 150, 40)
 
 
+# ---------------------------------------------------------------- chapter 3 (city garden)
+
+@icon('metal', '#7d8b99')
+def _(d):
+    for i, (x, y) in enumerate([(150, 300), (262, 300), (206, 210)]):
+        pts = [(x, y + 40), (x + 40, y), (x + 140, y), (x + 100, y + 40)]
+        d.polygon(pts, fill=STEEL if i != 2 else hexc('e2e8ee'))
+        d.polygon([(x, y + 40), (x + 100, y + 40), (x + 100, y + 90), (x, y + 90)], fill=STEEL_D)
+        d.polygon([(x + 100, y + 40), (x + 140, y), (x + 140, y + 50), (x + 100, y + 90)], fill=hexc('76828e'))
+    sparkle(d, 360, 170, 36)
+
+
+@icon('beam', '#c98b4e')
+def _(d):
+    for k in range(3):
+        y = 190 + k * 70
+        d.polygon(rot([(110, y), (400, y), (400, y + 52), (110, y + 52)], -8), fill=WOOD_L if k % 2 == 0 else hexc('e6b47a'))
+        d.polygon(rot([(110, y + 52), (400, y + 52), (400, y + 64), (110, y + 64)], -8), fill=WOOD_D)
+
+
+@icon('laser_cutter', '#3c86c8')
+def _(d):
+    d.polygon(rot([(130, 230), (300, 230), (300, 320), (130, 320)], -25), fill=hexc('eef2f6'))
+    d.polygon(rot([(150, 215), (280, 215), (280, 240), (150, 240)], -25), fill=hexc('2f6fb0'))
+    d.polygon(rot([(300, 258), (340, 258), (340, 292), (300, 292)], -25), fill=STEEL_D)
+    line(d, rot([(340, 275)], -25)[0], rot([(460, 275)], -25)[0], 18, hexc('7ff3ff'))
+    sparkle(d, 400, 150, 34, hexc('bff9ff'))
+
+
+@icon('magnet', '#c94a3d')
+def _(d):
+    d.arc((150, 130, 362, 342), 180, 360, fill=hexc('e0473b'), width=70)
+    rrect(d, (150, 230, 220, 360), 6, fill=hexc('e0473b'))
+    rrect(d, (292, 230, 362, 360), 6, fill=hexc('e0473b'))
+    rrect(d, (150, 340, 220, 400), 6, fill=STEEL)
+    rrect(d, (292, 340, 362, 400), 6, fill=STEEL)
+
+
+@icon('cutter', '#4e9bd8')
+def _(d):
+    robot_head(d, -40, 20, 0.8)
+    d.ellipse((300, 250, 440, 390), fill=STEEL, outline=STEEL_D, width=10)
+    for i in range(12):
+        a = math.radians(i * 30)
+        x, y = 370 + math.cos(a) * 76, 320 + math.sin(a) * 76
+        d.ellipse((x - 12, y - 12, x + 12, y + 12), fill=STEEL_D)
+    d.ellipse((350, 300, 390, 340), fill=INK)
+
+
+@icon('lumber_factory', '#8a6d4f')
+def _(d):
+    rrect(d, (110, 230, 402, 400), 10, fill=hexc('b9c2ca'))
+    for k in range(3):
+        x = 110 + k * 97
+        d.polygon([(x, 230), (x + 97, 230), (x + 97, 160)], fill=hexc('d36b3c'))
+    rrect(d, (330, 110, 370, 230), 6, fill=STEEL_D)
+    for k in range(3):
+        rrect(d, (140, 300 + k * 30, 300, 322 + k * 30), 6, fill=WOOD_L)
+
+
+@icon('electrolysis', '#4cc3b5')
+def _(d):
+    rrect(d, (150, 320, 362, 410), 18, fill=STEEL)
+    for x in (170, 272):
+        rrect(d, (x, 130, x + 70, 330), 30, fill=(205, 240, 255, 255))
+        for k, y in enumerate((190, 240, 285)):
+            r = 12 - k * 2
+            d.ellipse((x + 35 - r, y - r, x + 35 + r, y + r), fill=WHITE)
+    d.text((215, 345), 'O2', fill=INK, font_size=56)
+
+
 def render(name):
     color, fn = ICONS[name]
     im, d = badge(color)

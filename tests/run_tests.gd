@@ -19,6 +19,7 @@ func _ready() -> void:
 	_test_quests()
 	_test_tree_farm()
 	_test_chapter2()
+	_test_chapter3()
 	await _test_scene_boots()
 	print("\n%s: %d failure(s)" % ["FAILED" if failures else "ALL TESTS PASSED", failures])
 	get_tree().quit(1 if failures else 0)
@@ -269,8 +270,7 @@ func _test_chapter2() -> void:
 		Game.register_tree(100 + i, "medium", Vector3(i * 3.0, 0, 40), 2)
 	for k in 4:
 		Game.register_plot(Vector3(k * 2.0, 0, 50))
-	Game.zone_split_z = 27.0
-	Game.zone_door = Vector3(0, 0, 27)
+	Game.zone_splits = [27.0]
 	Game.robot_home = Vector3(-5, 0, 0)
 	Game.start()
 	Game.oxygen = 80.0
@@ -340,6 +340,97 @@ func _test_chapter2() -> void:
 	check(Game.farm_built() and Game.level("farm_plot") == 1 and Game.farm_tree_count() == 16, "old fields became the tree factory")
 
 
+func _test_chapter3() -> void:
+	print("chapter 3 (city garden)")
+	Game.new_run("test")
+	for i in 4:
+		Game.register_tree(i, "medium", Vector3(i * 3.0, 0, 0), 1)
+	for i in 4:
+		Game.register_tree(100 + i, "medium", Vector3(i * 3.0, 0, 60), 2)
+	for i in 6:
+		Game.register_tree(300 + i, "medium", Vector3(i * 3.0, 0, 140), 3)
+	for i in 3:
+		Game.register_tree(3000 + i, "scrap", Vector3(10 + i * 3.0, 0, 120), 3)
+	Game.zone_splits = [27.0, 100.0]
+	Game.robot_home = Vector3(-5, 0, 0)
+	Game.chapter = 2
+	Game.start()
+	Game.oxygen = 80.0
+	var rate_closed := Game.oxygen_rate()
+	check(not Game.item_available("electrolysis") and not Game.item_available("laser_cutter"), "city items hidden before the gate")
+	check(Game.zone_of(Vector3(0, 0, 140)) == 3 and Game.zone_of(Vector3(0, 0, 60)) == 2, "three zones along the map")
+	Game.money = Game.gate_price()
+	check(Game.gate_price() == 25000.0, "city gate price %.0f" % Game.gate_price())
+	Game.oxygen = 40.0
+	check(not Game.can_open_gate(), "city gate needs clean air (50%)")
+	Game.oxygen = 80.0
+	Game.request_open_gate()
+	check(Game.chapter == 3 and Game.money == 0.0, "city gate bought")
+	check(is_equal_approx(Game.oxygen_rate(), rate_closed + 6 * 0.025), "city trees add oxygen, scrap heaps don't")
+	check(Game.trees[300]["max_hp"] == 40.0 and Game.trees[3000]["max_hp"] == 32.0, "city trees and scrap are tough (hp x4)")
+	check(Game.item_max("sharpen") == 12 and Game.item_max("robot") == 18, "house and robot limits raised")
+	for id in ["laser_cutter", "magnet", "cutter", "lumber_factory", "electrolysis"]:
+		check(Game.items_unlocked_by(3).has(id), "new in the city: " + id)
+	# scrap gives metal, not wood
+	var w0 := Game.wood
+	for k in 40:
+		Game.request_hit(3000, Vector3.ZERO)
+	check(Game.wood == w0 and Game.products["metal"] == 38.0, "scrap heap gives 38 metal (%.1f)" % Game.products["metal"])
+	check(not Game.trees[3000]["alive"], "heap cleared")
+	for i in 950:
+		Game.simulate(0.1)
+		Game.oxygen = 80.0
+	check(Game.trees[3000]["alive"], "a new heap is dumped later")
+	# machines cost metal
+	Game.money = 100000.0
+	Game.products["metal"] = 10.0
+	var info := Game.item_info("electrolysis", Net.local_id())
+	check(info["metal"] == 30.0 and not info["can_buy"], "electrolysis needs 30 metal")
+	Game.products["metal"] = 400.0
+	var r0 := Game.oxygen_rate()
+	Game.request_buy("electrolysis")
+	check(Game.level("electrolysis") == 1 and Game.products["metal"] == 370.0, "electrolysis bought with metal")
+	check(is_equal_approx(Game.oxygen_rate() - r0, 1.0), "electrolysis +1.0 oxygen/s")
+	Game.request_sell("all")
+	check(Game.products["metal"] == 370.0, "sell all keeps the metal")
+	Game.request_buy("cutter")
+	check(Game.robots.size() == 1 and Game.robots[0]["cutter"], "cutting machine joins the robots")
+	Game.request_buy("lumber_factory")
+	check(Game.machines.size() == 1 and Game.machines[0]["type"] == "lumber_factory", "lumber factory built")
+	Game.wood = 1000.0
+	Game.request_deposit(0)
+	for i in 100:
+		Game.simulate(0.1)
+		Game.oxygen = 80.0
+	check(Game.made["beam"] >= 40.0, "factory makes beams (%.0f)" % Game.made["beam"])
+	# goal: factory + wood + 5 minutes of clean air in a row
+	Game.wood_chopped = Game.wood_goal()
+	Game.money = 0.0
+	check(not Game.goal_met(), "goal waits for the clean-air timer")
+	Game.oxygen = 70.0
+	Game.air_hold = 0.0
+	Game.simulate(1.0)
+	check(Game.air_hold > 0.9, "clean air timer runs")
+	Game.oxygen = 50.0
+	Game.simulate(0.1)
+	check(Game.air_hold == 0.0, "bad air resets the timer")
+	Game.oxygen = 90.0
+	for i in 31:
+		Game.oxygen = 90.0
+		Game.simulate(10.0)
+	check(Game.goal_met(), "city goal met after 5 clean minutes")
+	var s3: Dictionary = JSON.parse_string(JSON.stringify(Game.to_save()))
+	Game.new_run("test")
+	for i in 3:
+		Game.register_tree(3000 + i, "scrap", Vector3(10 + i * 3.0, 0, 120), 3)
+	Game.apply_save(s3)
+	check(Game.chapter == 3 and Game.products["metal"] > 0.0 and Game.made["beam"] > 0.0 and Game.robots[0]["cutter"], "city progress survives save/load")
+	# a version 4 save (chapter 2) loads without the new fields
+	Game.new_run("test")
+	Game.apply_save({"version": 4, "chapter": 2, "money": 1234.0, "products": {"plank": 3.0, "fine_plank": 1.0}, "owned": {"robot": 3}})
+	check(Game.chapter == 2 and Game.products["metal"] == 0.0 and Game.products["plank"] == 3.0 and Game.robots.size() == 3, "old park save migrates")
+
+
 func _test_scene_boots() -> void:
 	print("scene")
 	Game.slot = "test"
@@ -348,7 +439,7 @@ func _test_scene_boots() -> void:
 	root.add_child(scene)
 	for i in 30:
 		await get_tree().process_frame
-	check(Game.trees.size() == 128, "world spawns 40 garden + 56 park + 32 factory trees (%d)" % Game.trees.size())
+	check(Game.trees.size() == 184, "world spawns 40 garden + 56 park + 44 city trees, 12 scrap heaps, 32 factory trees (%d)" % Game.trees.size())
 	check(Game.plots.size() == 24, "park has 24 planting spots (%d)" % Game.plots.size())
 	check(Game.chapter == 1 and Game.running, "game running in chapter 1")
 	var p = scene.get("player")
@@ -362,6 +453,29 @@ func _test_scene_boots() -> void:
 	Game.request_buy("tree_farm")
 	await get_tree().process_frame
 	check(Game.farm_tree_count() == 8, "factory built in the world")
+	Game.money = 99999.0
+	Game.oxygen = 90.0
+	Game.request_open_gate()
+	for i in 10:
+		await get_tree().process_frame
+	check(Game.chapter == 3, "city gate opens from the park")
+	Game.money = 99999.0
+	Game.products["metal"] = 500.0
+	Game.request_buy("lumber_factory")
+	Game.request_buy("electrolysis")
+	Game.request_buy("cutter")
+	for i in 10:
+		await get_tree().process_frame
+	var hall: Node3D = null
+	for c in scene.get_children():
+		if c is MachineNode and c.type == "lumber_factory":
+			hall = c
+	check(hall != null and hall.global_position.distance_to(scene.city.factory_spot()) < 0.1, "lumber factory stands on its city plot")
+	var cutters := 0
+	for c in scene.get_children():
+		if c is RobotWorker and c._cutter:
+			cutters += 1
+	check(cutters == 1, "cutting machine spawned")
 	scene.queue_free()
 	await get_tree().process_frame
 	var menu: Node = load("res://scenes/main_menu.tscn").instantiate()

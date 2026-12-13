@@ -12,6 +12,7 @@ const ACHIEVEMENTS := {
 	"green_thumb": "ACH_GREEN_THUMB",
 	"chapter1": "ACH_CHAPTER1",
 	"chapter2": "ACH_CHAPTER2",
+	"chapter3": "ACH_CHAPTER3",
 	"clean_air": "ACH_CLEAN_AIR",
 	"passed_out": "ACH_PASSED_OUT",
 	"tree_farm": "ACH_TREE_FARM",

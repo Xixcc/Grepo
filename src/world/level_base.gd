@@ -11,14 +11,16 @@ const GRASS_SHADER := preload("res://assets/shaders/grass.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky.gdshader")
 const GRASS_TEX := preload("res://assets/polyhaven/textures/grass_detail.png")
 const PARK_POS := Vector3(0, 0, 62)
-## Robots cross between garden and park through the gate corridor here.
-const ZONE_SPLIT_Z := 27.0
+const CITY_POS := Vector3(0, 0, 140)
+## Robots cross between the zones through the gate corridors at these z values.
+const ZONE_SPLITS := [27.0, 100.0]
 const GRASS_CELL := 16.0
 
 var grass_color := Color(0.4, 0.6, 0.26)
 var zones: Array[Zone] = []
 var garden: GardenZone
 var park: ParkZone
+var city: CityZone
 var player: Player
 var hud: Node
 var _env: Environment
@@ -37,18 +39,19 @@ var _bounds := Rect2()
 func _ready() -> void:
 	_build_environment()
 	Game.new_run(Game.slot)
-	Game.zone_split_z = ZONE_SPLIT_Z
-	Game.zone_door = Vector3(0, 0, ZONE_SPLIT_Z)
+	Game.zone_splits = ZONE_SPLITS.duplicate()
 	Game.robot_home = GardenZone.COUNTER_POS + Vector3(-2.0, 0, -2.0)
 	garden = GardenZone.new()
 	park = ParkZone.new()
 	park.position = PARK_POS
-	for z in [garden, park]:
+	city = CityZone.new()
+	city.position = CITY_POS
+	for z in [garden, park, city]:
 		z.level = self
 		add_child(z)
 		zones.append(z)
 		z.build()
-	_bounds = Rect2(-46, -38, 92, 146)
+	_bounds = Rect2(-46, -38, 92, CITY_POS.z + CityZone.HALF + 10.0 + 38.0)
 	_build_corridor()
 	_build_terrain()
 	_build_grass()
@@ -117,8 +120,24 @@ func _zone_at(p: Vector3, margin := 0.3) -> Zone:
 	return null
 
 
+## The stone paths between two zones' gates: [south end z, north end z, zone it leads into].
+func _corridors() -> Array:
+	return [[GardenZone.GARDEN_HALF, PARK_POS.z - ParkZone.HALF, 2],
+		[PARK_POS.z + ParkZone.HALF, CITY_POS.z - CityZone.HALF, 3]]
+
+
+## Zone the corridor at p leads into (0 = not in a corridor).
+func _corridor_zone(p: Vector3, w := 1.6) -> int:
+	if absf(p.x) >= w:
+		return 0
+	for c in _corridors():
+		if p.z > float(c[0]) - 1.0 and p.z < float(c[1]) + 1.0:
+			return int(c[2])
+	return 0
+
+
 func _in_corridor(p: Vector3, w := 1.6) -> bool:
-	return absf(p.x) < w and p.z > GardenZone.GARDEN_HALF - 1.0 and p.z < PARK_POS.z - ParkZone.HALF + 1.0
+	return _corridor_zone(p, w) > 0
 
 
 func _grass_ok(p: Vector3) -> bool:
@@ -135,12 +154,11 @@ func _build_corridor() -> void:
 	var holder := Node3D.new()
 	add_child(holder)
 	Shapes.use("stone")
-	var z0 := GardenZone.GARDEN_HALF - 0.5
-	var z1 := PARK_POS.z - ParkZone.HALF + 0.5
-	var z := z0
-	while z < z1:
-		Shapes.box(holder, Vector3(1.6, 0.08, 0.9), Color(0.72, 0.7, 0.66), Vector3(0, 0.04, z))
-		z += 1.0
+	for c in _corridors():
+		var z := float(c[0]) - 0.5
+		while z < float(c[1]) + 0.5:
+			Shapes.box(holder, Vector3(1.6, 0.08, 0.9), Color(0.72, 0.7, 0.66), Vector3(0, 0.04, z))
+			z += 1.0
 	Shapes.use("")
 	StaticBatcher.bake(holder)
 
@@ -397,7 +415,8 @@ func _spawn_player() -> void:
 	var saved := Game.player_pos
 	if saved != Vector3.INF:
 		var z := _zone_at(saved, 0.0)
-		if z != null and Game.zone_open(z.number) or _in_corridor(saved, 2.0) and Game.zone_open(2):
+		var cz := _corridor_zone(saved, 2.0)
+		if z != null and Game.zone_open(z.number) or cz > 0 and Game.zone_open(cz):
 			spawn = saved + Vector3(0, 0.3, 0)
 			yaw = Game.player_yaw
 	player.spawn_point = spawn
@@ -413,6 +432,10 @@ func _on_tree_hit(tree_id: int, wood: float, _by: int) -> void:
 	if t == null:
 		return
 	t.shake()
+	if t is ScrapPile:
+		Effects.dust(self, t.global_position + Vector3(0, 0.8, 0))
+		_float_text("+" + Num.fmt(wood) + " " + tr("PRODUCT_METAL"), t.global_position + Vector3(randf_range(-0.4, 0.4), 1.6, randf_range(-0.4, 0.4)), Color(0.8, 0.88, 1.0))
+		return
 	Effects.chips(self, t.global_position + Vector3(0, 1.1, 0))
 	_float_text("+" + Num.fmt(wood), t.global_position + Vector3(randf_range(-0.4, 0.4), 1.8, randf_range(-0.4, 0.4)))
 
@@ -422,6 +445,10 @@ func _on_tree_felled(tree_id: int, dir: Vector3) -> void:
 	if t == null:
 		return
 	t.fell(dir)
+	if t is ScrapPile:
+		Effects.dust(self, t.global_position + Vector3(0, 0.4, 0))
+		Music.sfx_at("pop", t.global_position + Vector3(0, 1, 0), self, -4.0)
+		return
 	Effects.leaves(self, t.global_position + Vector3(0, t.height * 0.7, 0), t.leaf_color)
 	get_tree().create_timer(1.0).timeout.connect(func() -> void:
 		Effects.dust(self, t.global_position + dir * t.height * 0.6))
@@ -464,10 +491,14 @@ func _sync_visual_counts() -> void:
 		for k in i:
 			if Game.machines[k]["type"] == type:
 				slot += 1
-		var spots: Array = GardenZone.YARD_BENCH if type == "bench" else GardenZone.YARD_SAWMILL
 		var mn := MachineNode.new()
-		mn.position = spots[mini(slot, spots.size() - 1)]
-		mn.rotation.y = -PI / 2
+		if type == "lumber_factory":
+			mn.position = city.factory_spot()
+			mn.rotation.y = PI
+		else:
+			var spots: Array = GardenZone.YARD_BENCH if type == "bench" else GardenZone.YARD_SAWMILL
+			mn.position = spots[mini(slot, spots.size() - 1)]
+			mn.rotation.y = -PI / 2
 		add_child(mn)
 		mn.build(i, type)
 		_machine_nodes.append(mn)
@@ -559,10 +590,12 @@ func _autoshot() -> void:
 		hud.open_farm()
 	elif GameLaunch.dev_ui == "zone":
 		await get_tree().create_timer(0.5).timeout
-		hud._show_zone_opened(2)
+		hud._show_zone_opened(Game.chapter)
 	if GameLaunch.open_shop:
 		await get_tree().create_timer(0.5).timeout
 		hud.open_market()
+		if GameLaunch.dev_ui != "":
+			hud._shop._show_section(GameLaunch.dev_ui)
 	elif GameLaunch.open_house:
 		await get_tree().create_timer(0.5).timeout
 		hud.open_house()

@@ -1,7 +1,7 @@
 # Oksijen
 
 Ağaç kes, nefes al. Birinci şahıs 3D ağaç kesme + gezegen oksijen dengesi incremental oyunu (Godot 4.8, GDScript).
-Tek kişilik ve en fazla 4 kişilik co-op için tasarlandı; şu an **Kısım 1, Bölüm 1: Ev çevresi** tek kişilik dilimi oynanabilir.
+Tek kişilik ve en fazla 4 kişilik co-op için tasarlandı; şu an **Kısım 1, Bölüm 1-3** (Ev çevresi, Mahalle parkı, Şehir bahçesi) tek kişilik olarak tek bir açık haritada oynanabilir.
 
 ## Oynamak
 

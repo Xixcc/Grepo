@@ -27,6 +27,7 @@ var _was_downed := false
 var _time := 0.0
 var _heads: Array = []
 var _saw: Node3D
+var _laser: Node3D
 
 
 static func ProjectSetting_gravity() -> float:
@@ -95,6 +96,25 @@ func _build_axe() -> void:
 	Shapes.box(_saw, Vector3(0.02, 0.07, 0.48), Color(0.75, 0.77, 0.8), Vector3(0, -0.01, -0.3))
 	Shapes.box(_saw, Vector3(0.026, 0.09, 0.46), Color(0.25, 0.25, 0.27), Vector3(0, -0.01, -0.3))
 	Shapes.use("")
+	# laser cutter (chapter 3 tool): white body, glowing cyan beam
+	_laser = Node3D.new()
+	_laser.position = Vector3(0, 0.2, 0)
+	_axe.add_child(_laser)
+	Shapes.use("paint")
+	Shapes.box(_laser, Vector3(0.13, 0.15, 0.3), Color(0.92, 0.93, 0.95), Vector3(0, 0.0, 0.05))
+	Shapes.box(_laser, Vector3(0.15, 0.04, 0.2), Color(0.2, 0.55, 0.85), Vector3(0, 0.08, 0.05))
+	Shapes.use("metal")
+	Shapes.cyl(_laser, 0.03, 0.04, 0.2, Color(0.3, 0.32, 0.35), Vector3(0, 0, -0.18), 10).rotation.x = PI / 2
+	Shapes.use("")
+	var beam := Shapes.cyl(_laser, 0.012, 0.012, 0.45, Color(0.4, 0.95, 1.0), Vector3(0, 0, -0.5), 6)
+	beam.rotation.x = PI / 2
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = Color(0.5, 0.95, 1.0)
+	bm.emission_enabled = true
+	bm.emission = Color(0.3, 0.9, 1.0)
+	bm.emission_energy_multiplier = 4.0
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam.material_override = bm
 	for c in _axe.get_children():
 		_no_shadow(c)
 	_update_axe_look()
@@ -130,7 +150,8 @@ func _update_axe_look() -> void:
 	var t: int = Game.tool_tier.get(Net.local_id(), 0)
 	for i in _heads.size():
 		_heads[i].visible = i == mini(t, 2) and t < 3
-	_saw.visible = t >= 3
+	_saw.visible = t == 3
+	_laser.visible = t >= 4
 	_axe.get_child(0).visible = t < 3
 	_axe.get_child(1).visible = t < 3
 
@@ -220,7 +241,10 @@ func _apply_hit() -> void:
 	var col := _ray.get_collider()
 	if col is ChopTree:
 		Game.request_hit(col.tree_id, global_position)
-		Music.sfx_at("chop", _ray.get_collision_point(), get_parent(), -4.0, randf_range(0.92, 1.08))
+		if col is ScrapPile:
+			Music.sfx_at("chop", _ray.get_collision_point(), get_parent(), -9.0, randf_range(1.45, 1.6))
+		else:
+			Music.sfx_at("chop", _ray.get_collision_point(), get_parent(), -4.0, randf_range(0.92, 1.08))
 
 
 func _try_interact() -> void:
@@ -233,7 +257,9 @@ func _try_interact() -> void:
 func _update_hint() -> void:
 	var col := _ray.get_collider()
 	var text := ""
-	if col is ChopTree:
+	if col is ScrapPile:
+		text = tr("SCRAP_INFO") % [col.display_name(), Num.fmt(Game.metal_per_hit(Net.local_id()))] + "\n" + tr("HINT_CHOP")
+	elif col is ChopTree:
 		var per_hit := Game.wood_per_hit(Net.local_id(), col.kind)
 		text = tr("TREE_INFO") % [col.display_name(), Num.fmt(per_hit)] + "\n" + tr("HINT_CHOP")
 	elif col is Interactable:

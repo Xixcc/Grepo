@@ -264,3 +264,47 @@ QUEST_FARM_BOT	Fabrikaya bir robot ata	Assign a robot to the factory
 QUEST_FERTILIZER_1	Fabrikaya gübre al	Buy fertilizer for the factory
 ACH_TREE_FARM	Bitmeyen orman	Endless forest
 TREE_FARM	Fabrika ağacı	Factory tree
+GATE_LABEL_ROCKET	→ Roket üssü	→ Rocket base
+CITY_SIGN	ŞEHİR BAHÇESİ	CITY GARDEN
+WORKSHOP_SIGN	ATÖLYE	WORKSHOP
+SCRAP_SIGN	Hurdalık	Scrap yard
+FACTORY_SITE	Kereste fabrikası arsası	Lumber factory plot
+CITY_GARDEN_SIGN	Mahalle bostanı	Community garden
+TREE_SCRAP	Hurda yığını	Scrap heap
+SCRAP_INFO	%s · vuruş başına %s metal	%s · %s metal per hit
+PRODUCT_METAL	Metal	Metal
+PRODUCT_BEAM	Kiriş	Beams
+SHOP_METAL_COST	%s metal	%s metal
+ITEM_LASER_CUTTER	Lazer kesici	Laser cutter
+ITEM_LASER_CUTTER_DESC	Şehrin sert ağaçlarını birkaç vuruşta keser ve çok daha fazla odun çıkarır.	Cuts the city's tough trees in a few hits and gets far more wood out of them.
+ITEM_MAGNET	Mıknatıslı eldiven	Magnet gloves
+ITEM_MAGNET_DESC	Hurda yığınlarından her vuruşta daha çok metal toplarsın.	You pull more metal out of scrap heaps with every hit.
+ITEM_CUTTER	Kesim makinesi	Cutting machine
+ITEM_CUTTER_DESC	Dairesel testereli büyük robot. Ağaçları oduncu robotlardan çok daha hızlı keser ama havayı da kirletir.	A big robot with a circular saw. Fells trees far faster than lumberjack robots, but pollutes the air too.
+ITEM_LUMBER_FACTORY	Kereste fabrikası	Lumber factory
+ITEM_LUMBER_FACTORY_DESC	Şehir bahçesindeki arsaya kurulur. Odunu çok hızlı şekilde pahalı kirişlere çevirir.	Built on the city garden plot. Turns wood into valuable beams very fast.
+ITEM_ELECTROLYSIS	Elektroliz cihazı	Electrolysis unit
+ITEM_ELECTROLYSIS_DESC	Sudan oksijen ayırır. Yosun tankından iki kat güçlü, ama yapımı metal ister.	Splits oxygen out of water. Twice as strong as a moss tank, but it is built with metal.
+STAT_ELECTRO	Oksijen %s/sn · elindeki metal: %s	Oxygen %s/s · metal you have: %s
+STAT_CUTTER	Vuruş hasarı %s · saniyede %s vuruş (oduncu robot: %s)	Hit damage %s · %s hits/s (lumberjack robot: %s)
+STAT_MAGNET	Her seviye +%%%d metal · şu an vuruş başına %s metal	+%d%% metal per level · now %s metal per hit
+HUD_GOAL_3	Hedef: kereste fabrikasını kur, %s odun kes, oksijeni %%%d üstünde %d dakika aralıksız tut	Goal: build the lumber factory, chop %s wood and keep oxygen above %d%% for %d minutes in a row
+HUD_CITY_PROGRESS	Fabrika %s · Odun: %s / %s · Temiz hava: %s / %s	Factory %s · Wood: %s / %s · Clean air: %s / %s
+HUD_GATE_READY_2	Şehir bahçesi kapısını açabilirsin! Parkın kuzey kapısına git.	You can open the city garden gate! Go to the park's north gate.
+HUD_GOAL_DONE_3	Şehir bahçesi tamam! Roket üssü yakında.	City garden done! The rocket base is coming soon.
+ZONE_OPENED_TITLE_3	Şehir bahçesi açıldı!	The city garden is open!
+ZONE_OPENED_BODY_3	Parkın kuzey kapısından geç. Şehir ağaçları çok sert ama 10 kat odun veriyor; daha iyi alet şart. Hurdalıktaki yığınlardan metal topla: elektroliz cihazı, kesim makinesi ve kereste fabrikası metal ister.	Go through the park's north gate. City trees are very tough but give 10x the wood, so you need a better tool. Dig metal from the scrap heaps: the electrolysis unit, the cutting machine and the lumber factory need it.
+QUEST_CITY_TREE	Şehir bahçesinde ilk ağacını kes	Cut your first tree in the city garden
+QUEST_SCRAP_20	Hurda yığınlarından %d metal topla	Dig %d metal out of scrap heaps
+QUEST_MAGNET_1	Atölyeden mıknatıslı eldiven al	Get magnet gloves at the workshop
+QUEST_ELECTRO_1	Bir elektroliz cihazı kur	Build an electrolysis unit
+QUEST_WOOD_10000	Şehirde %d odun kes	Chop %d wood in the city
+QUEST_CUTTER_1	Bir kesim makinesi al	Buy a cutting machine
+QUEST_METAL_200	Toplam %d metal topla	Collect %d metal in total
+QUEST_LUMBER_1	Kereste fabrikasını kur	Build the lumber factory
+QUEST_BEAMS_500	Fabrikada %d kiriş üret	Make %d beams at the factory
+QUEST_LASER	Atölyeden lazer kesiciyi al	Get the laser cutter at the workshop
+QUEST_ELECTRO_3	3 elektroliz cihazına çık	Run 3 electrolysis units
+QUEST_AIR_HOLD	Oksijeni %60 üstünde 5 dakika aralıksız tut	Keep oxygen above 60% for 5 minutes in a row
+QUEST_GOAL_CITY	Şehir bahçesinin hedefini tamamla	Finish the city garden goal
+ACH_CHAPTER3	Şehir nefes alıyor	The city can breathe

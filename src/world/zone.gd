@@ -75,7 +75,7 @@ func spawn_trees(first_id: int, count: int, center: Vector3, rect_half: Vector2,
 
 
 func add_tree(id: int, kind: String, p: Vector3, rng: RandomNumberGenerator, farm := -1) -> ChopTree:
-	var t := ChopTree.new()
+	var t: ChopTree = ScrapPile.new() if kind == "scrap" else ChopTree.new()
 	t.position = p
 	add_child(t)
 	t.setup(id, kind, rng, tree_styles)
@@ -173,6 +173,38 @@ func build_fence(a: Vector3, b: Vector3, col := Color(0.86, 0.75, 0.55), skip_ne
 		var m := (s0 + s1) / 2
 		for y in [0.45, 0.95]:
 			Shapes.box(f, Vector3(l, 0.11, 0.05), col, m + Vector3(0, y, 0), rot)
+		Shapes.solid(f, Vector3(l, 2.5, 0.4), m + Vector3(0, 1.25, 0), rot)
+	Shapes.use("")
+
+
+## A park-style iron fence with an optional 4.6 m gap (posts + rails + collision).
+func iron_fence(a: Vector3, b: Vector3, col: Color, gap := Vector3(INF, 0, INF)) -> void:
+	var f := Node3D.new()
+	add_child(f)
+	Shapes.use("metal")
+	var length := a.distance_to(b)
+	var dir := (b - a).normalized()
+	var rot := Vector3(0, atan2(-dir.z, dir.x), 0)
+	var n := int(length / 0.5)
+	for i in n + 1:
+		var p := a.lerp(b, float(i) / n)
+		if p.distance_to(gap) < 2.4:
+			continue
+		var big := i % 6 == 0
+		Shapes.box(f, Vector3(0.12 if big else 0.05, 1.6 if big else 1.4, 0.12 if big else 0.05), col, p + Vector3(0, 0.8 if big else 0.7, 0))
+		if big:
+			Shapes.ball(f, 0.1, col.lightened(0.1), p + Vector3(0, 1.65, 0))
+	var segments := [[a, b]]
+	if gap.x != INF:
+		var t := clampf((gap - a).dot(dir), 0.0, length)
+		segments = [[a, a + dir * (t - 2.3)], [a + dir * (t + 2.3), b]]
+	for seg in segments:
+		var s0: Vector3 = seg[0]
+		var s1: Vector3 = seg[1]
+		var m := (s0 + s1) / 2
+		var l := s0.distance_to(s1)
+		for y in [0.25, 1.25]:
+			Shapes.box(f, Vector3(l, 0.06, 0.06), col, m + Vector3(0, y, 0), rot)
 		Shapes.solid(f, Vector3(l, 2.5, 0.4), m + Vector3(0, 1.25, 0), rot)
 	Shapes.use("")
 

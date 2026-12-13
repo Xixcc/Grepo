@@ -25,6 +25,8 @@ var _t := 0.0
 var _blink := 2.0
 var _last_pos := Vector3.ZERO
 var _farm := false
+## Chapter 3 cutting machine: bigger, red, with a circular saw instead of an axe.
+var _cutter := false
 
 
 func _ready() -> void:
@@ -38,6 +40,10 @@ func _ready() -> void:
 		_visor_mat.albedo_color = Color(0.06, 0.08, 0.1)
 		_visor_mat.roughness = 0.15
 		_visor_mat.metallic_specular = 0.8
+	_cutter = index < Game.robots.size() and bool(Game.robots[index].get("cutter", false))
+	var paint := Color(0.82, 0.24, 0.2) if _cutter else PAINT
+	if _cutter:
+		scale = Vector3.ONE * 1.45
 	# tracks
 	Shapes.use("metal")
 	for side in [-1.0, 1.0]:
@@ -50,8 +56,8 @@ func _ready() -> void:
 	add_child(_body)
 	# chunky body with a hazard stripe and a log rack on the back
 	Shapes.use("paint")
-	Shapes.box(_body, Vector3(0.62, 0.5, 0.56), PAINT, Vector3(0, 0.52, 0))
-	Shapes.box(_body, Vector3(0.64, 0.08, 0.58), PAINT.darkened(0.25), Vector3(0, 0.3, 0))
+	Shapes.box(_body, Vector3(0.62, 0.5, 0.56), paint, Vector3(0, 0.52, 0))
+	Shapes.box(_body, Vector3(0.64, 0.08, 0.58), paint.darkened(0.25), Vector3(0, 0.3, 0))
 	for i in 4:
 		Shapes.box(_body, Vector3(0.1, 0.06, 0.02), Color(0.98, 0.85, 0.2) if i % 2 == 0 else DARK, Vector3(-0.16 + i * 0.11, 0.42, -0.285), Vector3(0, 0, 0.6))
 	Shapes.use("metal")
@@ -87,10 +93,16 @@ func _ready() -> void:
 	_arm.position = Vector3(0.38, 0.66, 0)
 	_body.add_child(_arm)
 	Shapes.box(_arm, Vector3(0.1, 0.1, 0.3), DARK, Vector3(0, 0, -0.14))
-	Shapes.use("bark")
-	Shapes.box(_arm, Vector3(0.05, 0.05, 0.55), Color(0.55, 0.37, 0.22), Vector3(0, 0, -0.5))
-	Shapes.use("metal")
-	Shapes.box(_arm, Vector3(0.03, 0.22, 0.16), Color(0.75, 0.78, 0.82), Vector3(0, 0.08, -0.74))
+	if _cutter:
+		Shapes.use("metal")
+		Shapes.box(_arm, Vector3(0.06, 0.06, 0.5), DARK, Vector3(0, 0, -0.45))
+		var disc := Shapes.cyl(_arm, 0.22, 0.22, 0.02, Color(0.8, 0.82, 0.86), Vector3(0, 0, -0.72), 16)
+		disc.rotation.z = PI / 2
+	else:
+		Shapes.use("bark")
+		Shapes.box(_arm, Vector3(0.05, 0.05, 0.55), Color(0.55, 0.37, 0.22), Vector3(0, 0, -0.5))
+		Shapes.use("metal")
+		Shapes.box(_arm, Vector3(0.03, 0.22, 0.16), Color(0.75, 0.78, 0.82), Vector3(0, 0.08, -0.74))
 	Shapes.use("")
 	_last_pos = position
 	_set_farm(false)
