@@ -116,8 +116,7 @@ static func _pine(parent: Node3D, height: float, rng: RandomNumberGenerator, det
 	# jagged drooping tiers, each with needle tufts on its rim
 	var vol := SurfaceTool.new()
 	vol.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cards := SurfaceTool.new()
-	cards.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cards := CardBuf.new()
 	var tiers := 5
 	var y0 := height * 0.22
 	for i in tiers:
@@ -157,6 +156,9 @@ static func _pine(parent: Node3D, height: float, rng: RandomNumberGenerator, det
 	return {"leaf_color": leaf, "bark_color": bark, "trunk_r": trunk_r, "trunk_h": trunk_h}
 
 
+static var _crown_sphere: SphereMesh
+
+
 ## Crown: solid inner blobs (one mesh) + leaf cards around them (one mesh).
 static func _crown(parent: Node3D, clusters: Array, leaf: Color, height: float, rng: RandomNumberGenerator, detail: float, stretch: float, tex: String) -> void:
 	var center := Vector3.ZERO
@@ -165,11 +167,12 @@ static func _crown(parent: Node3D, clusters: Array, leaf: Color, height: float, 
 	center /= clusters.size()
 	var vol := SurfaceTool.new()
 	vol.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cards := SurfaceTool.new()
-	cards.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sphere := SphereMesh.new()
-	sphere.radial_segments = 10
-	sphere.rings = 6
+	var cards := CardBuf.new()
+	if _crown_sphere == null:
+		_crown_sphere = SphereMesh.new()
+		_crown_sphere.radial_segments = 10
+		_crown_sphere.rings = 6
+	var sphere := _crown_sphere
 	for c in clusters:
 		var pos: Vector3 = c[0]
 		var r: float = c[1]
@@ -194,8 +197,32 @@ static func _crown(parent: Node3D, clusters: Array, leaf: Color, height: float, 
 	parent.add_child(card_mi)
 
 
+## Leaf card vertices, gathered in packed arrays (quicker than a SurfaceTool for the
+## thousands of cards built at load; the mesh is the same).
+class CardBuf:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+
+	func commit() -> ArrayMesh:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = norms
+		arrays[Mesh.ARRAY_COLOR] = cols
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		var m := ArrayMesh.new()
+		if not verts.is_empty():
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return m
+
+
+const CARD_UVS := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(0, 0)]
+
+
 ## One square leaf card centred at p, facing `facing`, lit with `normal`.
-static func _card(st: SurfaceTool, p: Vector3, facing: Vector3, size: float, normal: Vector3, tint: Color, rng: RandomNumberGenerator) -> void:
+static func _card(buf: CardBuf, p: Vector3, facing: Vector3, size: float, normal: Vector3, tint: Color, rng: RandomNumberGenerator) -> void:
 	var up := Vector3.UP if absf(facing.y) < 0.95 else Vector3.RIGHT
 	var u := up.cross(facing).normalized()
 	var v := facing.cross(u).normalized()
@@ -207,13 +234,11 @@ static func _card(st: SurfaceTool, p: Vector3, facing: Vector3, size: float, nor
 	var c1 := p + u2 * hs - v2 * hs
 	var c2 := p + u2 * hs + v2 * hs
 	var c3 := p - u2 * hs + v2 * hs
-	var verts := [c0, c1, c2, c0, c2, c3]
-	var uvs := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(0, 0)]
+	buf.verts.append_array([c0, c1, c2, c0, c2, c3])
 	for i in 6:
-		st.set_color(tint)
-		st.set_normal(normal)
-		st.set_uv(uvs[i])
-		st.add_vertex(verts[i])
+		buf.cols.append(tint)
+		buf.norms.append(normal)
+		buf.uvs.append(CARD_UVS[i])
 
 
 static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
@@ -263,17 +288,40 @@ static func _tube(st: SurfaceTool, pts: Array[Vector3], radii: Array[float], sid
 			st.add_vertex(q[0])
 
 
+static var _mark_template: Array = []
+const MARK_HX := 0.05
+
+
+## The dark bark marks of a birch, merged into one mesh (one draw instead of seven). Each mark
+## is a bevelled box (r * 0.9) x 0.05 x 0.02: a template box with its ends moved out, which is
+## exactly the box Shapes.bevel_box would build, without building a new one per mark.
 static func _birch_marks(parent: Node3D, pts: Array[Vector3], radii: Array[float], rng: RandomNumberGenerator) -> void:
-	var m := Shapes.mat(Color(0.15, 0.13, 0.12), "bark")
+	if _mark_template.is_empty():
+		_mark_template = Shapes.bevel_box(Vector3(MARK_HX * 2.0, 0.05, 0.02), 0.005).surface_get_arrays(0)
+	var tv: PackedVector3Array = _mark_template[Mesh.ARRAY_VERTEX]
+	var tn: PackedVector3Array = _mark_template[Mesh.ARRAY_NORMAL]
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
 	for i in 7:
 		var t := rng.randf_range(0.1, 0.9)
 		var idx := int(t * (pts.size() - 1))
 		var p := pts[idx].lerp(pts[idx + 1], fmod(t * (pts.size() - 1), 1.0))
 		var r := lerpf(radii[idx], radii[idx + 1], fmod(t * (pts.size() - 1), 1.0))
 		var a := rng.randf() * TAU
-		var mi := MeshInstance3D.new()
-		mi.mesh = Shapes.bevel_box(Vector3(r * 0.9, 0.05, 0.02), 0.005)
-		mi.material_override = m
-		mi.position = p + Vector3(cos(a), 0, sin(a)) * r * 0.97
-		mi.rotation.y = -a + PI / 2
-		parent.add_child(mi)
+		var xf := Transform3D(Basis.from_euler(Vector3(0, -a + PI / 2, 0)), p + Vector3(cos(a), 0, sin(a)) * r * 0.97)
+		var grow := r * 0.45 - MARK_HX
+		for k in tv.size():
+			var v := tv[k]
+			v.x += signf(v.x) * grow
+			verts.append(xf * v)
+			norms.append(xf.basis * tn[k])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = Shapes.mat(Color(0.15, 0.13, 0.12), "bark")
+	parent.add_child(mi)

@@ -37,6 +37,10 @@ const PRODUCTS := ["wood", "plank", "fine_plank", "beam", "metal", "biofuel"]
 const SELL_ALL := ["wood", "plank", "fine_plank", "beam"]
 
 var running := false
+## oxygen_rate() as simulate() computed it, and in which frame (the HUD shows it instead of
+## counting the few hundred trees a second time every frame).
+var last_rate := 0.0
+var last_rate_frame := -1
 var chapter := 1
 var slot := "solo"
 
@@ -254,6 +258,13 @@ func alive_tree_weight() -> float:
 		if t["alive"] and int(t["zone"]) <= chapter:
 			total += float(t.get("w", 1.0))
 	return total
+
+
+## oxygen_rate() of this frame when the simulation already worked it out, else computed now.
+func shown_oxygen_rate() -> float:
+	if last_rate_frame == Engine.get_process_frames():
+		return last_rate
+	return oxygen_rate()
 
 
 func oxygen_rate() -> float:
@@ -1249,7 +1260,9 @@ func _process(delta: float) -> void:
 ## Pure step, also used by headless tests and the balance simulator.
 func simulate(delta: float) -> void:
 	elapsed += delta
-	oxygen = clampf(oxygen + oxygen_rate() * delta, 0.0, 100.0)
+	last_rate = oxygen_rate()
+	last_rate_frame = Engine.get_process_frames()
+	oxygen = clampf(oxygen + last_rate * delta, 0.0, 100.0)
 	min_oxygen = minf(min_oxygen, oxygen)
 	if hold_goal() > 0.0:
 		air_hold = air_hold + delta if oxygen >= oxygen_goal() else 0.0

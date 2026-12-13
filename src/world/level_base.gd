@@ -36,9 +36,11 @@ var _cart: Node3D
 var _breath_timer := 0.0
 var _pos_timer := 1.0
 var _bounds := Rect2()
+var _corridor_list: Array = []
 
 
 func _ready() -> void:
+	var load_start := Time.get_ticks_msec()
 	_build_environment()
 	Game.new_run(Game.slot)
 	Game.zone_splits = ZONE_SPLITS.duplicate()
@@ -100,6 +102,8 @@ func _ready() -> void:
 	for z in zones:
 		z.after_start()
 	Music.play("ambient")
+	if GameLaunch.bench:
+		print("BENCH load_ms=%d" % (Time.get_ticks_msec() - load_start))
 	if GameLaunch.autoshot:
 		_autoshot()
 
@@ -124,10 +128,13 @@ func _zone_at(p: Vector3, margin := 0.3) -> Zone:
 
 
 ## The stone paths between two zones' gates: [south end z, north end z, zone it leads into].
+## Built once (asked for every grass clump at load).
 func _corridors() -> Array:
-	return [[GardenZone.GARDEN_HALF, PARK_POS.z - ParkZone.HALF, 2],
+	if _corridor_list.is_empty():
+		_corridor_list = [[GardenZone.GARDEN_HALF, PARK_POS.z - ParkZone.HALF, 2],
 		[PARK_POS.z + ParkZone.HALF, CITY_POS.z - CityZone.HALF, 3],
 		[CITY_POS.z + CityZone.HALF, ROCKET_POS.z - RocketZone.HALF, 4]]
+	return _corridor_list
 
 
 ## Zone the corridor at p leads into (0 = not in a corridor).
@@ -145,12 +152,18 @@ func _in_corridor(p: Vector3, w := 1.6) -> bool:
 
 
 func _grass_ok(p: Vector3) -> bool:
-	var z := _zone_at(p)
-	if z != null:
-		return not z.grass_blocked(z.to_local(p))
+	# same answer as: zone at p (0.3 m margin) -> its grass_blocked; corridor -> no;
+	# else near a fence. Inlined because it runs for every one of ~150k grass clumps.
+	var best := INF
+	for z in zones:
+		var zp := z.position
+		var d := maxf(absf(p.x - zp.x) - z.half.x, absf(p.z - zp.z) - z.half.y)
+		if d < 0.3:
+			return not z.grass_blocked(p - zp)
+		best = minf(best, d)
 	if _in_corridor(p):
 		return false
-	return outside_zones(p) < 12.0
+	return best < 12.0
 
 
 ## Short stone path between the garden gate and the park entrance.
@@ -613,6 +626,8 @@ func _autoshot() -> void:
 	await get_tree().create_timer(3.0).timeout
 	if GameLaunch.bench:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		var vrid := get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(vrid, true)
 		await get_tree().create_timer(0.5).timeout
 		var frames := 0
 		var t0 := Time.get_ticks_usec()
@@ -625,6 +640,12 @@ func _autoshot() -> void:
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 			get_tree().get_node_count()])
+		var vp := get_viewport()
+		print("BENCH pass visible_draws=%d shadow_draws=%d cpu_ms=%.2f gpu_ms=%.2f" % [
+			vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
+			RenderingServer.viewport_get_measured_render_time_cpu(vrid) + RenderingServer.get_frame_setup_time_cpu(),
+			RenderingServer.viewport_get_measured_render_time_gpu(vrid)])
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(GameLaunch.autoshot)
 	get_tree().quit()

@@ -56,6 +56,10 @@ const TEXTURES := {
 
 ## Current texture kind used by box/cyl/ball helpers (set with Shapes.use("planks")).
 static var current_kind := ""
+## Colour and texture kind of every material made by mat(), by material instance id, so the
+## StaticBatcher can merge props of different colours into one mesh (colour per vertex).
+static var _mat_info := {}
+static var _batch_materials := {}
 
 
 static func use(kind: String) -> void:
@@ -84,6 +88,23 @@ static func mat(color: Color, kind := "") -> ShaderMaterial:
 			m.set_shader_parameter("normal_tex", t[5])
 			m.set_shader_parameter("use_normal", true)
 	_materials[key] = m
+	_mat_info[m.get_instance_id()] = [color, kind]
+	return m
+
+
+## [colour, kind] of a material made by mat(), or [] for any other material.
+static func mat_info(m: Material) -> Array:
+	return _mat_info.get(m.get_instance_id(), []) if m != null else []
+
+
+## Same look as mat(color, kind) for every colour, with the colour taken from the vertices
+## (sRGB, like the albedo uniform). Used by the StaticBatcher.
+static func batch_mat(kind: String) -> ShaderMaterial:
+	if _batch_materials.has(kind):
+		return _batch_materials[kind]
+	var m: ShaderMaterial = mat(Color.WHITE, kind).duplicate()
+	m.set_shader_parameter("vertex_albedo", true)
+	_batch_materials[kind] = m
 	return m
 
 
@@ -183,22 +204,35 @@ static func _poly(st: SurfaceTool, pts: Array[Vector3]) -> void:
 			st.add_vertex(p)
 
 
+## Cylinders and balls are cached per size like bevel boxes: the same mesh resource is shared
+## (nobody changes a mesh after building it), which saves building thousands of copies.
+static var _prim_cache := {}
+
+
 static func cyl(parent: Node3D, top: float, bottom: float, h: float, color: Color, pos := Vector3.ZERO, sides := 8) -> MeshInstance3D:
-	var c := CylinderMesh.new()
-	c.top_radius = top
-	c.bottom_radius = bottom
-	c.height = h
-	c.radial_segments = sides
-	c.rings = 1
+	var key := Vector4(top, bottom, h, sides)
+	var c: CylinderMesh = _prim_cache.get(key)
+	if c == null:
+		c = CylinderMesh.new()
+		c.top_radius = top
+		c.bottom_radius = bottom
+		c.height = h
+		c.radial_segments = sides
+		c.rings = 1
+		_prim_cache[key] = c
 	return mesh(parent, c, color, pos)
 
 
 static func ball(parent: Node3D, r: float, color: Color, pos := Vector3.ZERO, squash := 1.0) -> MeshInstance3D:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2.0 * squash
-	s.radial_segments = 8
-	s.rings = 5
+	var key := Vector3(r, squash, -1.0)
+	var s: SphereMesh = _prim_cache.get(key)
+	if s == null:
+		s = SphereMesh.new()
+		s.radius = r
+		s.height = r * 2.0 * squash
+		s.radial_segments = 8
+		s.rings = 5
+		_prim_cache[key] = s
 	return mesh(parent, s, color, pos)
 
 

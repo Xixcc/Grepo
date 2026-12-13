@@ -12,6 +12,8 @@ uniform float metallic = 0.0;
 uniform sampler2D normal_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool use_normal = false;
 uniform float normal_strength = 1.0;
+// Merged static props (StaticBatcher) carry their sRGB colour per vertex instead.
+uniform bool vertex_albedo = false;
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -29,7 +31,13 @@ void fragment() {
 	float dy = texture(detail, wpos.xz * detail_scale).r;
 	float dz = texture(detail, wpos.xy * detail_scale).r;
 	float d = dx * n.x + dy * n.y + dz * n.z;
-	ALBEDO = albedo.rgb * mix(1.0, d * 1.15, detail_strength);
+	vec3 base = albedo.rgb;
+	if (vertex_albedo) {
+		// same sRGB -> linear conversion Godot applies to source_color uniforms
+		vec3 c = COLOR.rgb;
+		base = mix(c / 12.92, pow((c + vec3(0.055)) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+	}
+	ALBEDO = base * mix(1.0, d * 1.15, detail_strength);
 	ROUGHNESS = mix(roughness, 1.0, (1.0 - d) * 0.3 * detail_strength);
 	METALLIC = metallic;
 	if (use_normal) {

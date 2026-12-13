@@ -250,18 +250,31 @@ func bind(p: Player) -> void:
 	player.look_target_changed.connect(func(t: String) -> void: _look.text = t)
 
 
+var _bar_col := Color(0, 0, 0, 0)
+
+
+## Sets a label's font colour only when it changes (an override every frame makes the label
+## redo its theme and redraw each frame).
+func _font_color(l: Label, col: Color) -> void:
+	if l.get_meta("font_col", Color(0, 0, 0, 0)) != col:
+		l.set_meta("font_col", col)
+		l.add_theme_color_override("font_color", col)
+
+
 func _process(delta: float) -> void:
 	var o := Game.oxygen
 	_oxy_bar.value = o
 	_oxy_value.text = "%d%%" % int(round(o))
-	var rate := Game.oxygen_rate()
+	var rate := Game.shown_oxygen_rate()
 	_oxy_rate.text = Num.rate(rate) + tr("HUD_PER_SEC")
-	_oxy_rate.add_theme_color_override("font_color", UI.GREEN if rate >= 0.0 else UI.RED)
+	_font_color(_oxy_rate, UI.GREEN if rate >= 0.0 else UI.RED)
 	var tier_col := Color(0.4, 0.8, 1.0) if o >= 60 else (UI.AMBER if o >= 30 else (Color(1.0, 0.5, 0.25) if o >= 10 else UI.RED))
-	UI.set_bar_color(_oxy_bar, tier_col)
+	if tier_col != _bar_col:
+		_bar_col = tier_col
+		UI.set_bar_color(_oxy_bar, tier_col)
 	var speed := int(round(Game.move_mult() * 100.0))
 	_oxy_tier.text = tr(Game.tier_name_key()) + ("" if speed >= 100 else "  ·  " + tr("HUD_SPEED") % speed)
-	_oxy_tier.add_theme_color_override("font_color", tier_col)
+	_font_color(_oxy_tier, tier_col)
 	var me := Game.local_player()
 	_hp_bar.max_value = 100.0
 	_hp_bar.value = me["hp"]
@@ -278,19 +291,19 @@ func _process(delta: float) -> void:
 	var cur := tr("CURRENCY")
 	if Game.goal_met():
 		_goal.text = tr("HUD_GATE_READY_%d" % Game.chapter) if Game.has_next_chapter() else tr("HUD_GOAL_DONE_%d" % Game.chapter)
-		_goal.add_theme_color_override("font_color", UI.GREEN)
+		_font_color(_goal, UI.GREEN)
 	elif Game.chapter == 1:
 		_goal.text = tr("HUD_GOAL_1") % [Num.fmt(Game.gate_price()), cur, int(Game.oxygen_goal())]
-		_goal.add_theme_color_override("font_color", UI.CREAM)
+		_font_color(_goal, UI.CREAM)
 	elif Game.chapter == 3:
 		_goal.text = tr("HUD_GOAL_3") % [Num.fmt(Game.wood_goal()), int(Game.oxygen_goal()), int(Game.hold_goal() / 60.0)]
-		_goal.add_theme_color_override("font_color", UI.CREAM)
+		_font_color(_goal, UI.CREAM)
 	elif Game.chapter == 4:
 		_goal.text = tr("HUD_GOAL_4") % int(Game.oxygen_goal())
-		_goal.add_theme_color_override("font_color", UI.CREAM)
+		_font_color(_goal, UI.CREAM)
 	else:
 		_goal.text = tr("HUD_GOAL_%d" % Game.chapter) % [Game.plant_goal(), Num.fmt(Game.wood_goal()), int(Game.oxygen_goal())]
-		_goal.add_theme_color_override("font_color", UI.CREAM)
+		_font_color(_goal, UI.CREAM)
 	if Game.chapter == 3:
 		var hold := int(minf(Game.air_hold, Game.hold_goal()))
 		var built := Game.level("lumber_factory") > 0
